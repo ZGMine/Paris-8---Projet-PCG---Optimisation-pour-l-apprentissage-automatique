@@ -1,9 +1,9 @@
 from pathlib import Path
 
 from torch.utils.data import Dataset
-
 import pandas as pd
-
+import soundfile as sf
+import torch
 
 class PCGDataset(Dataset):
     def __init__(self, root_dir, transform=None, target_transform=None):
@@ -50,18 +50,16 @@ class PCGDataset(Dataset):
 
     def __len__(self):
         return len(self.records)
-
+    
     def __getitem__(self, idx):
         wav_path, label = self.records[idx]
 
-        # torchaudio.load returns: (waveform_tensor, sample_rate)
-        # We generally only need the waveform, but some transforms require the sample_rate
-        waveform, sample_rate = torchaudio.load(wav_path)
+        # returns float32 in [-1, 1], shape (samples, channels)
+        data, sample_rate = sf.read(wav_path, dtype="float32", always_2d=True)
+        waveform = torch.from_numpy(data.T.copy())   # -> (channels, samples), same as torchaudio
 
-        # Apply transformations if provided
         if self.transform:
             waveform = self.transform(waveform)
-
         if self.target_transform:
             label = self.target_transform(label)
 

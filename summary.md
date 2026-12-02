@@ -2,6 +2,7 @@
 ## Architecture : Transformer léger (Linformer) pour la classification de PCG
 
 **Tâche :** classification binaire normal / anormal (CinC 2016), fenêtres de 5 s
+
 **Paramètres :** 67 490 avec attention linéaire (57 442 avec attention standard)
 
 ### Pipeline
@@ -60,6 +61,7 @@ signal (1 × 5000, 5 s à 1 kHz)
 ## Architecture : CNN 1D baseline pour la classification de PCG
 
 **Tâche :** classification binaire normal / anormal (CinC 2016), fenêtres de 5 s
+
 **Paramètres :** 66 865 (variante réduite `(16, 32, 64, 64)` : 35 137)
 
 ### Pipeline

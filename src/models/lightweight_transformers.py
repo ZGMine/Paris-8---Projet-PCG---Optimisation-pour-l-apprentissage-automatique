@@ -1,12 +1,3 @@
-"""
-Lightweight (Linformer-style) transformer for normal/abnormal heart sound classification, CinC 2016.
-
-Pipeline: band-pass + resample + normalize -> random 5 s crops -> conv stem (tokenizer)
-          -> small transformer (Linformer attention or full attention) -> attention pooling -> logit.
-
-Set ATTENTION = "full" to get the standard-attention control with identical everything else.
-No torchaudio needed.
-"""
 import time
 from math import gcd
 from pathlib import Path
@@ -22,15 +13,17 @@ from sklearn.model_selection import train_test_split
 from torch.utils.data import Dataset, DataLoader
 
 from ..preprocess.PCGDataset import PCGDataset
-from ..validation.plotting import plot_history, plot_confusion, weighted_bce   
+from ..plot.plotting import plot_history, plot_confusion, weighted_bce   
+from .baseline_cnn import SimpleCNN
+
 
 # config
 DATASET_PATH = "classification-of-heart-sound-recordings-the-physionetcomputing-in-cardiology-challenge-2016-1.0.0"
-FS = 1000                   # sampling rate after resampling
-WIN_S = 5                   # window length (s)
+FS = 1000
+WIN_S = 5
 WIN = FS * WIN_S
 
-ATTENTION = "linformer"     # "linformer" (low-rank) or "full" (standard attention, control)
+ATTENTION = "cnn"     # "linformer", "full" ou "cnn"
 
 # hyperparamètres
 PROJ_K = 32 
@@ -50,7 +43,6 @@ np.random.seed(SEED)
 
 
 def pick_device():
-    """Use the GPU only if a kernel actually runs on it (avoids 'no kernel image' crashes)."""
     if torch.cuda.is_available():
         try:
             (torch.zeros(1, device="cuda") + 1).item()
@@ -77,7 +69,6 @@ def preprocess(x, fs_in):
 
 
 def load_all(ds):
-    """Preprocess every recording once. Labels and subset names come from ds.records."""
     recs = []
     for i, (path, _) in enumerate(ds.records):
         fs_in = sf.info(path).samplerate
@@ -93,7 +84,6 @@ def zscore(w):
 
 
 class CropDataset(Dataset):
-    """Random 5 s window from a random recording (doubles as time-shift augmentation)."""
     def __init__(self, recs, labels, crops=CROPS_PER_EPOCH, augment=True):
         self.recs, self.labels, self.crops, self.augment = recs, labels, crops, augment
 
@@ -113,7 +103,6 @@ class CropDataset(Dataset):
 
 # model
 class ConvStem(nn.Module):
-    """Waveform (B,1,5000) -> tokens (B,~157,D). Total stride 32."""
     def __init__(self, d_model):
         super().__init__()
         self.net = nn.Sequential(
@@ -127,15 +116,6 @@ class ConvStem(nn.Module):
 
 
 class Attention(nn.Module):
-    """
-    Multi-head self-attention, two flavours:
-      proj_k=None : standard attention, cost O(N^2)
-      proj_k=k    : Linformer. Keys and values are compressed along the SEQUENCE axis
-                    from N tokens to k with a learned (N x k) matrix E, so the attention
-                    map is N x k instead of N x N, cost O(N*k).
-                    E is shared by keys, values and all heads (Linformer's sharing trick).
-    Linformer needs a fixed sequence length N, which holds here (fixed windows).
-    """
     def __init__(self, d_model, n_heads, seq_len, proj_k=None, dropout=0.1):
         super().__init__()
         assert d_model % n_heads == 0
@@ -163,7 +143,6 @@ class Attention(nn.Module):
 
 
 class Block(nn.Module):
-    """Pre-norm transformer block: x + Attn(LN(x)), then x + MLP(LN(x))."""
     def __init__(self, d_model, n_heads, seq_len, proj_k, dropout):
         super().__init__()
         self.n1, self.n2 = nn.LayerNorm(d_model), nn.LayerNorm(d_model)
@@ -202,10 +181,9 @@ class LightTransformer(nn.Module):
         return self.head(self.drop((w * t).sum(1))).squeeze(-1)
 
 
-# evaluation
+# evaluation avec le meilleur modèle
 @torch.no_grad()
 def predict(model, recs, stride=WIN // 2):
-    """One probability per recording = mean over overlapping windows."""
     model.eval()
     probs = []
     for x in recs:
@@ -241,10 +219,16 @@ def main():
     print(f"train {len(tr)} | val {len(va)} | test {len(te)}")
 
     loader = DataLoader(CropDataset(r_tr, y_tr), batch_size=BATCH, shuffle=True, drop_last=True)
+    if ATTENTION == "cnn":
+        model = SimpleCNN(channels=(24, 48, 80, 96)).to(device)
+    else:
+        model = LightTransformer(proj_k=PROJ_K if ATTENTION == "linformer" else None).to(device)
 
-    model = LightTransformer(proj_k=PROJ_K if ATTENTION == "linformer" else None).to(device)
+    out_dir = Path("outputs") / ATTENTION
+    out_dir.mkdir(parents=True, exist_ok=True)
+
     n_params = sum(p.numel() for p in model.parameters())
-    print(f"{ATTENTION} attention | tokens {model.n_tokens} | parameters {n_params:,}")
+    print(f"{ATTENTION} | parameters {n_params:,}")
 
     pos_weight = torch.tensor((y_tr == 0).sum() / max((y_tr == 1).sum(), 1),
                               dtype=torch.float32, device=device)
@@ -289,7 +273,7 @@ def main():
     model.load_state_dict(best_state)
 
     # sauvegarde du meilleur modèle
-    torch.save(best_state, f"best_{ATTENTION}.pt")
+    torch.save(best_state, out_dir / "best.pt")
 
     t0 = time.time()
     p_te = predict(model, r_te)
@@ -298,8 +282,8 @@ def main():
     print(f"\nTEST  Se {se:.3f}  Sp {sp:.3f}  mean {score:.3f} | {n_params:,} params | {dt*1000:.0f} ms/recording")
 
     # courbes d'évolution et matrice de confusion
-    plot_history(history)
-    plot_confusion(y_te, p_te)
+    plot_history(history, out_dir)
+    plot_confusion(y_te, p_te, out_dir=out_dir)
     plt.show()
 
 

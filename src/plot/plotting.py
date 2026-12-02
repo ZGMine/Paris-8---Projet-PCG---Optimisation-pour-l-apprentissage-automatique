@@ -1,18 +1,13 @@
 import numpy as np
 import matplotlib.pyplot as plt
-
+from pathlib import Path
 
 def weighted_bce(y, p, pos_weight, eps=1e-7):
     p = np.clip(p, eps, 1 - eps)
     return float(np.mean(-(pos_weight * y * np.log(p) + (1 - y) * np.log(1 - p))))
 
 
-def plot_history(history, save_path="training_curves.png"):
-    """
-    history: dict of equal-length lists with keys
-             train_loss, val_loss, se, sp, score  (one value per epoch)
-    Left: loss curves. Right: sensitivity / specificity / mean score. Dashed line = best epoch.
-    """
+def plot_history(history, out_dir="outputs"):
     epochs = np.arange(1, len(history["score"]) + 1)
     best = int(np.argmax(history["score"])) + 1
 
@@ -37,14 +32,15 @@ def plot_history(history, save_path="training_curves.png"):
     ax2.grid(alpha=0.3)
     ax2.legend(loc="lower right")
 
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)   # creates outputs/<model>/ if missing
     fig.tight_layout()
-    fig.savefig(save_path, dpi=150)
+    fig.savefig(out_dir / "training_curves.png", dpi=150)
     return fig
 
 
 def plot_confusion(y_true, probs, th=0.5, class_names=("Normal", "Abnormal"),
-                   save_path="confusion_matrix.png"):
-    """Confusion matrix with counts and row-normalised percentages (row % = recall of that class)."""
+                   out_dir="outputs"):
     y_true = np.asarray(y_true).astype(int)
     pred = (np.asarray(probs) >= th).astype(int)
     cm = np.zeros((2, 2), dtype=int)
@@ -65,6 +61,10 @@ def plot_confusion(y_true, probs, th=0.5, class_names=("Normal", "Abnormal"),
     tn, fp, fn, tp = cm[0, 0], cm[0, 1], cm[1, 0], cm[1, 1]
     se, sp = tp / max(tp + fn, 1), tn / max(tn + fp, 1)
     ax.set_title(f"Test  Se {se:.3f} | Sp {sp:.3f} | threshold {th}")
+
+
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
     fig.tight_layout()
-    fig.savefig(save_path, dpi=150)
+    fig.savefig(out_dir / "confusion_matrix.png", dpi=150)
     return fig

@@ -29,3 +29,32 @@ Fichiers et data source : https://physionet.org/content/challenge-2016/1.0.0/#fi
   year={2021}
 }
 
+@article{ahmadi2025unsupervised,
+  title={Unsupervised time-series signal analysis with autoencoders and vision transformers: A review of architectures and applications},
+  author={Ahmadi, Hossein and Mahdimahalleh, Sajjad Emdadi and Farahat, Arman and Saffari, Banafsheh},
+  journal={arXiv preprint arXiv:2504.16972},
+  year={2025}
+}
+
+@article{ahmed2026cardio,
+  title={Cardio-Dense: Diagnosis of Cardiac Abnormalities Based on Phonocardiogram Using Improved Swin Transformer Through Lightweight Dense Blocks},
+  author={Ahmed, Alaa ES and Ibrahim, Mostafa EA and Daadaa, Yassine},
+  journal={Diagnostics},
+  volume={16},
+  number={10},
+  pages={1421},
+  year={2026},
+  publisher={MDPI}
+}
+
+@article{althaph2026convolutions,
+  title={From convolutions to transformers: a comparative analysis of deep learning models for heart sound classification},
+  author={Althaph, Bollapalli and Sah, Devyani and Reddy, Lasya and Sireesha, Venkatannagari and Samyuktha, Yeddula and Challa, Nagendra Panini},
+  journal={Journal of Umm Al-Qura University for Medical Science},
+  volume={12},
+  number={2},
+  pages={37},
+  year={2026},
+  publisher={Springer}
+}
+

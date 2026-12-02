@@ -5,6 +5,18 @@ Réalisation du projet académique de Paris 8 pour le module Optimisation et tec
 Projet source : https://physionet.org/content/challenge-2016/1.0.0/
 Fichiers et data source : https://physionet.org/content/challenge-2016/1.0.0/#files
 
+# Naviguer le dépôt
+
+Chaque personne du groupe était chargée de mettre en place différents modèles afin de comparer la taille et les résultats en fonction des modèles utilisés.
+
+Le travail est trouvable dans des branches du dépôt GitHub : 
+- Aurélien Blanco (SSM) : https://github.com/ZGMine/Paris-8---Projet-PCG---Optimisation-pour-l-apprentissage-automatique/tree/Aurelien_SSM
+
+- Oualid Ghalem (CNN 2D) : https://github.com/ZGMine/Paris-8---Projet-PCG---Optimisation-pour-l-apprentissage-automatique/tree/oualid-cnn2d
+
+- Julien Angenard (Linformers) : https://github.com/ZGMine/Paris-8---Projet-PCG---Optimisation-pour-l-apprentissage-automatique/tree/Julien_Transformers
+
+
 # References
 @misc{hwang2023torchaudio,
    title={TorchAudio 2.1: Advancing speech recognition, self-supervised learning, and audio processing components for PyTorch},

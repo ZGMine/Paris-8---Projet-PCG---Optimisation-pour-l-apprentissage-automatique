@@ -6,7 +6,7 @@ Projet source : https://physionet.org/content/challenge-2016/1.0.0/
 Fichiers et data source : https://physionet.org/content/challenge-2016/1.0.0/#files
 
 # Objectif de cette branche (transformer)
-Un CNN simple sert de baseline pour comparer les résultats du linformer. L'objectif principal est de comparer les performances d'une architecture transformer linéaire à d'autres architectures comme celles mises en place par les autres personnes du groupe ainsi qu'à des architectures répandues et utilisées dans les papiers comme MobileNet. Différentes représentations (signal brute, MFCC, log-mel) seront aussi comparées avec le baseline CNN et le linformer. 
+Un CNN simple sert de baseline pour comparer les résultats du linformer. L'objectif principal est de comparer les performances d'une architecture transformer linéaire à d'autres architectures comme celles mises en place par les autres personnes du groupe ainsi qu'à des architectures répandues et utilisées dans les papiers comme MobileNet. Différentes représentations (signal brute, MFCC, log-mel) seront aussi comparées avec le baseline CNN et le linformer si le temps le permet. 
 
 # Naviguer le dépôt
 

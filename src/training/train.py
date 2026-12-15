@@ -103,8 +103,21 @@ def train_model(
         Accuracy().attach(evaluator, "accuracy")
         Loss(criterion).attach(evaluator, "loss")
 
-    # --- Best Checkpoint Tracking ---
-    best_state = {"loss": float("inf"), "state_dict": None}
+    # --- Best Checkpoint Tracking & Loss Gap History ---
+    best_state = {
+        "loss": float("inf"),
+        "train_loss": float("inf"),
+        "train_acc": 0.0,
+        "val_acc": 0.0,
+        "epoch": 0,
+        "state_dict": None,
+    }
+    history = {
+        "train_loss": [],
+        "train_acc": [],
+        "val_loss": [],
+        "val_acc": [],
+    }
 
     def save_best_checkpoint(engine):
         monitored_loss = engine.state.metrics["loss"]
@@ -112,12 +125,21 @@ def train_model(
 
         if monitored_loss < best_state["loss"] - min_delta:
             best_state["loss"] = monitored_loss
+            best_state["train_loss"] = trainer.state.metrics["loss"]
+            best_state["train_acc"] = trainer.state.metrics["accuracy"]
+            best_state["val_acc"] = (
+                engine.state.metrics["accuracy"]
+                if evaluator is not None
+                else trainer.state.metrics["accuracy"]
+            )
+            best_state["epoch"] = trainer.state.epoch
             best_state["state_dict"] = copy.deepcopy(model.state_dict())
 
             if checkpoint_path is not None:
                 torch.save(
                     {
                         "epoch": trainer.state.epoch,
+                        "model_config": getattr(model, "config", None),
                         "model_state_dict": best_state["state_dict"],
                         "optimizer_state_dict": optimizer.state_dict(),
                         "best_loss": monitored_loss,
@@ -139,6 +161,10 @@ def train_model(
             train_acc = trainer.state.metrics["accuracy"]
             val_loss = engine.state.metrics["loss"]
             val_acc = engine.state.metrics["accuracy"]
+            history["train_loss"].append(train_loss)
+            history["train_acc"].append(train_acc)
+            history["val_loss"].append(val_loss)
+            history["val_acc"].append(val_acc)
             print(
                 f"Epoch [{epoch:02d}/{num_epochs:02d}] "
                 f"Train Loss: {train_loss:.4f} | Train Acc: {train_acc * 100:.2f}% | "
@@ -150,6 +176,8 @@ def train_model(
             epoch = engine.state.epoch
             train_loss = engine.state.metrics["loss"]
             train_acc = engine.state.metrics["accuracy"]
+            history["train_loss"].append(train_loss)
+            history["train_acc"].append(train_acc)
             print(
                 f"Epoch [{epoch:02d}/{num_epochs:02d}] "
                 f"Train Loss: {train_loss:.4f} | Train Acc: {train_acc * 100:.2f}%"
@@ -197,4 +225,9 @@ def train_model(
         model.load_state_dict(best_state["state_dict"])
 
     model.best_loss = best_state["loss"]
+    model.best_train_loss = best_state["train_loss"]
+    model.best_train_acc = best_state["train_acc"]
+    model.best_val_acc = best_state["val_acc"]
+    model.best_epoch = best_state["epoch"]
+    model.history = history
     return model

@@ -99,7 +99,7 @@ if __name__ == "__main__":
     folders = ["training-a", "training-b", "training-c", "training-d", "training-e", "training-f"]
     spectrograms = SpectrogramDataset(ConcatDataset([PCGDataset(f"{root}/{f}") for f in folders]))
 
-    # Même partition que Julien : 70 % entraînement / 15 % validation / 15 % test, stratifiée, random_state=0
+    # Partition 70 % entraînement / 15 % validation / 15 % test, stratifiée, random_state=0
     labels = [label for _, label in spectrograms.data]
     all_indices = list(range(len(labels)))
     train_idx, test_idx = train_test_split(all_indices, test_size=0.15, stratify=labels, random_state=0)

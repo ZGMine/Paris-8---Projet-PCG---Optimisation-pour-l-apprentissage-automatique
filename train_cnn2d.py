@@ -1,46 +1,42 @@
+import time
+
 import torch
-import torch.nn.functional as F
 import torchaudio.transforms as T
+from sklearn.model_selection import train_test_split
+from torch.utils.data import Dataset, DataLoader, ConcatDataset
 
 from src.preprocess.PCGDataset import PCGDataset
 from src.models.cnn2d import LightweightCNN2D
 
 
 SAMPLE_RATE = 2000
-DURATION = 5
-NUM_SAMPLES = SAMPLE_RATE * DURATION
+WINDOW_FRAMES = 157      # 157 trames du spectrogramme = 5 secondes de signal
+EVAL_HOP_FRAMES = 78     # en évaluation : une fenêtre toutes les 2,5 secondes
 EPOCHS = 30
 
+# Log-Mel limité à 25-400 Hz : la bande où se trouvent les bruits du cœur
 mel_transform = T.MelSpectrogram(
     sample_rate=SAMPLE_RATE,
     n_fft=256,
     hop_length=64,
-    n_mels=64
+    n_mels=32,
+    f_min=25.0,
+    f_max=400.0
 )
 
 
 def prepare_audio(waveform):
-    waveform = waveform[:NUM_SAMPLES]
+    """Spectrogramme Log-Mel de l'enregistrement COMPLET (et plus seulement des 5 premières secondes)."""
     # Normalisation z-score : enlève l'effet du volume propre à chaque enregistrement
     waveform = (waveform - waveform.mean()) / (waveform.std() + 1e-8)
-    waveform = F.pad(
-        waveform,
-        (0, max(0, NUM_SAMPLES - waveform.numel()))
-    )
-
     mel = mel_transform(waveform)
     log_mel = torch.log(mel.clamp_min(1e-10))
-
-    return log_mel.unsqueeze(0)
-
-
-from torch.utils.data import Dataset, DataLoader, Subset
+    return log_mel.unsqueeze(0)          # forme : [1, 32, nombre_de_trames]
 
 
 class SpectrogramDataset(Dataset):
+    """Calcule une seule fois le spectrogramme complet de chaque enregistrement."""
     def __init__(self, dataset):
-        # Les spectrogrammes sont calculés une seule fois ici, et non à chaque époque :
-        # l'entraînement sur 30 époques devient beaucoup plus rapide.
         self.data = []
         for index in range(len(dataset)):
             waveform, label = dataset[index]
@@ -53,98 +49,94 @@ class SpectrogramDataset(Dataset):
         return self.data[index]
 
 
-def split_stratifie(labels, part_validation=0.2, seed=0):
-    """Sépare les indices en entraînement / validation en gardant
-    la même proportion de Normaux et d'Anormaux dans les deux parties."""
-    generateur = torch.Generator().manual_seed(seed)  # partition fixe, indépendante de la seed du modèle
-    val_indices = []
-    for classe in (0, 1):
-        indices = torch.where(labels == classe)[0]
-        indices = indices[torch.randperm(len(indices), generator=generateur)]
-        val_indices += indices[: int(part_validation * len(indices))].tolist()
+class RandomWindowDataset(Dataset):
+    """Entraînement : à chaque passage, une fenêtre de 5 s tirée au hasard dans l'enregistrement."""
+    def __init__(self, spectrograms, indices):
+        self.spectrograms = spectrograms
+        self.indices = indices
 
-    val_set = set(val_indices)
-    train_indices = [i for i in range(len(labels)) if i not in val_set]
-    return train_indices, sorted(val_indices)
+    def __len__(self):
+        return len(self.indices)
+
+    def __getitem__(self, k):
+        spectrogram, label = self.spectrograms[self.indices[k]]
+        start = torch.randint(0, spectrogram.shape[-1] - WINDOW_FRAMES + 1, (1,)).item()
+        return spectrogram[..., start:start + WINDOW_FRAMES], label
+
+
+def predict_recording(model, spectrogram):
+    """Probabilité « Anormal » d'un enregistrement : moyenne sur toutes ses fenêtres de 5 s."""
+    starts = range(0, spectrogram.shape[-1] - WINDOW_FRAMES + 1, EVAL_HOP_FRAMES)
+    windows = torch.stack([spectrogram[..., s:s + WINDOW_FRAMES] for s in starts])
+    return torch.softmax(model(windows), dim=1)[:, 1].mean().item()
+
+
+def evaluate(model, spectrograms, indices, name):
+    """Calcule Se, Sp et MAcc sur une partie des données (seuil 0,5)."""
+    model.eval()
+    tp = tn = fp = fn = 0
+    with torch.no_grad():
+        for i in indices:
+            spectrogram, label = spectrograms[i]
+            prediction = 1 if predict_recording(model, spectrogram) > 0.5 else 0
+            tp += (prediction == 1 and label == 1)
+            tn += (prediction == 0 and label == 0)
+            fp += (prediction == 1 and label == 0)
+            fn += (prediction == 0 and label == 1)
+
+    sensibilite = tp / (tp + fn)
+    specificite = tn / (tn + fp)
+    macc = (sensibilite + specificite) / 2
+    print(f"{name} : Se = {sensibilite:.4f}  Sp = {specificite:.4f}  MAcc = {macc:.4f}  "
+          f"(TP={tp}, TN={tn}, FP={fp}, FN={fn})")
 
 
 if __name__ == "__main__":
     # Seed fixe : mêmes poids de départ et même ordre des données à chaque exécution
     torch.manual_seed(42)
 
-    from torch.utils.data import ConcatDataset
-
     root = "classification-of-heart-sound-recordings-the-physionetcomputing-in-cardiology-challenge-2016-1.0.0"
+    folders = ["training-a", "training-b", "training-c", "training-d", "training-e", "training-f"]
+    spectrograms = SpectrogramDataset(ConcatDataset([PCGDataset(f"{root}/{f}") for f in folders]))
 
-    # Les 6 dossiers sont réunis, puis séparés en 80 % entraînement / 20 % validation
-    all_data = [
-        PCGDataset(f"{root}/{folder}")
-        for folder in ["training-a", "training-b", "training-c", "training-d", "training-e", "training-f"]
-    ]
-    full_dataset = SpectrogramDataset(ConcatDataset(all_data))
+    # Même partition que Julien : 70 % entraînement / 15 % validation / 15 % test, stratifiée, random_state=0
+    labels = [label for _, label in spectrograms.data]
+    all_indices = list(range(len(labels)))
+    train_idx, test_idx = train_test_split(all_indices, test_size=0.15, stratify=labels, random_state=0)
+    train_idx, val_idx = train_test_split(train_idx, test_size=0.15 / 0.85,
+                                          stratify=[labels[i] for i in train_idx], random_state=0)
+    train_idx, val_idx, test_idx = sorted(train_idx), sorted(val_idx), sorted(test_idx)
+    print(f"Entraînement : {len(train_idx)}  Validation : {len(val_idx)}  Test : {len(test_idx)}")
 
-    labels = torch.tensor([label for _, label in full_dataset.data])
-    train_indices, val_indices = split_stratifie(labels)
-
-    train_dataset = Subset(full_dataset, train_indices)
-    val_dataset = Subset(full_dataset, val_indices)
-
-    train_loader = DataLoader(train_dataset, batch_size=16, shuffle=True, num_workers=0)
-    val_loader = DataLoader(val_dataset, batch_size=16, shuffle=False, num_workers=0)
-
-    print("Entraînement :", len(train_dataset))
-    print("Validation :", len(val_dataset))
-
-    # Poids de classes calculé sur l'entraînement seul : nb Normaux / nb Anormaux
-    train_labels = labels[train_indices]
-    n_normaux = (train_labels == 0).sum().item()
-    n_anormaux = (train_labels == 1).sum().item()
-    print(f"Normaux : {n_normaux}  Anormaux : {n_anormaux}  Poids Anormal : {n_normaux / n_anormaux:.3f}")
+    train_loader = DataLoader(RandomWindowDataset(spectrograms, train_idx), batch_size=16, shuffle=True, num_workers=0)
 
     model = LightweightCNN2D()
+    print("Paramètres :", sum(p.numel() for p in model.parameters()))
 
-    criterion = torch.nn.CrossEntropyLoss(
-        weight=torch.tensor([1.0, n_normaux / n_anormaux])
-    )
+    # Poids de classes calculé sur l'entraînement seul : nb Normaux / nb Anormaux
+    n_normaux = sum(1 for i in train_idx if labels[i] == 0)
+    n_anormaux = sum(1 for i in train_idx if labels[i] == 1)
+    criterion = torch.nn.CrossEntropyLoss(weight=torch.tensor([1.0, n_normaux / n_anormaux]))
     optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
 
     for epoch in range(EPOCHS):
         model.train()
         total_loss = 0.0
-
         for x, y in train_loader:
             optimizer.zero_grad()
-            outputs = model(x)
-            loss = criterion(outputs, y)
+            loss = criterion(model(x), y)
             loss.backward()
             optimizer.step()
             total_loss += loss.item() * len(y)
+        print(f"Epoch {epoch + 1}/{EPOCHS} - Train Loss : {total_loss / len(train_idx):.4f}")
 
-        print(f"Epoch {epoch + 1}/{EPOCHS} - Train Loss : {total_loss / len(train_dataset):.4f}")
+    evaluate(model, spectrograms, val_idx, "Validation")
 
-    # Evaluation sur les données de validation
-    model.eval()
-    tp = tn = fp = fn = 0
+    start_time = time.perf_counter()
+    evaluate(model, spectrograms, test_idx, "Test")
+    latence_ms = (time.perf_counter() - start_time) / len(test_idx) * 1000
+    print(f"Latence moyenne : {latence_ms:.2f} ms par enregistrement (CPU)")
 
-    with torch.no_grad():
-        for x, y in val_loader:
-            outputs = model(x)
-            predictions = outputs.argmax(dim=1)
-
-            tp += ((predictions == 1) & (y == 1)).sum().item()
-            tn += ((predictions == 0) & (y == 0)).sum().item()
-            fp += ((predictions == 1) & (y == 0)).sum().item()
-            fn += ((predictions == 0) & (y == 1)).sum().item()
-
-    sensibilite = tp / (tp + fn) if tp + fn else 0
-    specificite = tn / (tn + fp) if tn + fp else 0
-    macc = (sensibilite + specificite) / 2
-
-    print(f"Sensibilité : {sensibilite:.4f}")
-    print(f"Spécificité : {specificite:.4f}")
-    print(f"MAcc : {macc:.4f}")
-    print(f"TP={tp}, TN={tn}, FP={fp}, FN={fn}")
-
-    # Sauvegarde du modèle entraîné : plus besoin de relancer l'entraînement pour les diagnostics
+    # Sauvegarde du modèle entraîné
     torch.save(model.state_dict(), "cnn2d_seed42.pt")
     print("Modèle sauvegardé : cnn2d_seed42.pt")

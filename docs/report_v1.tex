@@ -1,287 +1,516 @@
 \documentclass[conference]{IEEEtran}
 \IEEEoverridecommandlockouts
-% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
-\usepackage{algorithmic}
 \usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
 \usepackage{textcomp}
 \usepackage{xcolor}
-\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
-    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
-\begin{document}
+\usepackage{url}
 
-\title{Conference Paper Title*\\
-{\footnotesize \textsuperscript{*}Note: Sub-titles are not captured in Xplore and
-should not be used}
-\thanks{Identify applicable funding agency here. If none, delete this.}
+% Helper: renders the figure if generated in ../images/ or images/, or a clean placeholder box
+\newcommand{\includeplot}[2][width=\columnwidth]{%
+  \IfFileExists{../images/#2}{%
+    \includegraphics[#1]{../images/#2}%
+  }{%
+    \IfFileExists{images/#2}{%
+      \includegraphics[#1]{images/#2}%
+    }{%
+      \fbox{\parbox{0.9\columnwidth}{\centering\vspace{1.2cm}\texttt{Placeholder: images/#2}\\\small(Run cell \texttt{multibranch\_eval\_plots\_03} in \texttt{projet.ipynb})\vspace{1.2cm}}}%
+    }%
+  }%
 }
 
-\author{\IEEEauthorblockN{1\textsuperscript{st} Given Name Surname}
-\IEEEauthorblockA{\textit{dept. name of organization (of Aff.)} \\
-\textit{name of organization (of Aff.)}\\
-City, Country \\
-email address or ORCID}
-\and
-\IEEEauthorblockN{2\textsuperscript{nd} Given Name Surname}
-\IEEEauthorblockA{\textit{dept. name of organization (of Aff.)} \\
-\textit{name of organization (of Aff.)}\\
-City, Country \\
-email address or ORCID}
-\and
-\IEEEauthorblockN{3\textsuperscript{rd} Given Name Surname}
-\IEEEauthorblockA{\textit{dept. name of organization (of Aff.)} \\
-\textit{name of organization (of Aff.)}\\
-City, Country \\
-email address or ORCID}
-\and
-\IEEEauthorblockN{Aurélien}
+\newcommand{\todo}[1]{\textcolor{blue}{\textbf{[TODO: }#1\textbf{]}}}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{Lightweight Gated Multimodal Fusion of State Space Models and 2D Convolutional Networks for Phonocardiogram Classification}
+
+\author{
+\IEEEauthorblockN{Oualid}
 \IEEEauthorblockA{\textit{Master M2 I2A} \\
-\textit{Université Paris 8}\\
-email address}
+\textit{Universit\'e Paris 8}\\
+Saint-Denis, France}
 \and
-\IEEEauthorblockN{5\textsuperscript{th} Given Name Surname}
-\IEEEauthorblockA{\textit{dept. name of organization (of Aff.)} \\
-\textit{name of organization (of Aff.)}\\
-City, Country \\
-email address or ORCID}
+\IEEEauthorblockN{Julien}
+\IEEEauthorblockA{\textit{Master M2 I2A} \\
+\textit{Universit\'e Paris 8}\\
+Saint-Denis, France}
 \and
-\IEEEauthorblockN{6\textsuperscript{th} Given Name Surname}
-\IEEEauthorblockA{\textit{dept. name of organization (of Aff.)} \\
-\textit{name of organization (of Aff.)}\\
-City, Country \\
-email address or ORCID}
+\IEEEauthorblockN{Aur\'elien}
+\IEEEauthorblockA{\textit{Master M2 I2A} \\
+\textit{Universit\'e Paris 8}\\
+Saint-Denis, France}
 }
 
 \maketitle
 
+% ==============================================================================
+% ABSTRACT (No symbols, special characters, footnotes, or math per IEEEtran)
+% ==============================================================================
 \begin{abstract}
-% This document is a model and instructions for \LaTeX.
-% This and the IEEEtran.cls file define the components of your paper [title, text, heads, etc.]. *CRITICAL: Do Not Use Symbols, Special Characters, Footnotes, 
-% or Math in Paper Title or Abstract.
+\todo{Write 150--200 words summarizing: (1) automated heart sound (phonocardiogram) classification on the PhysioNet/CinC Challenge 2016 database across six heterogeneous clinical subsets; (2) our team's parallel exploration of three paradigms (2D convolutional networks, lightweight Transformers, and State Space Models); (3) our diagnosis of cross-hospital domain shift and why naive bagging, per-subset Mixture-of-Experts, and oversized backbones plateaued; and (4) our proposed compact 80k-parameter MultiBranchGatedHybridClassifier combining a 9.7k-parameter real diagonal State Space Model with three 19.5k-parameter 2D convolutional branches (MFCC, Log-Mel, Mel) via an input-conditioned gated router, achieving 94.77 percent validation accuracy and 91.14 percent mean accuracy at 1.19 ms per recording.}
 \end{abstract}
 
 \begin{IEEEkeywords}
-component, formatting, style, styling, insert
+Phonocardiogram, heart sound classification, state space models, convolutional neural networks, gated multimodal fusion, PhysioNet 2016.
 \end{IEEEkeywords}
 
+% ==============================================================================
+% SECTION I: INTRODUCTION
+% ==============================================================================
 \section{Introduction}
-This document is a model and instructions for \LaTeX.
-Please observe the conference page limits. 
+\todo{Introduce cardiovascular auscultation, phonocardiogram (PCG) signals, and the PhysioNet/CinC Challenge 2016 benchmark \cite{clifford2016, review_pcg}.}
 
-\section{Ease of Use}
+\todo{Highlight the core challenges: limited dataset size (3,240 recordings), class imbalance (79.5\% normal vs. 20.5\% abnormal), variable recording durations (5--120~s), and severe domain shift across six clinical acquisition sources (\texttt{training-a} through \texttt{training-f}).}
 
-\subsection{Maintaining the Integrity of the Specifications}
+\todo{Explain our team's initial hypothesis and three-branch exploration strategy: evaluating modern post-2016 sequence and spectral paradigms---2D-CNN, lightweight Transformer (Linformer), and State Space Models (SSM) \cite{gu2022s4, gu2022s4d, gu2024mamba}---in parallel before converging on a compact gated multimodal architecture.}
 
-The IEEEtran class file is used to format your paper and style the text. All margins, 
-column widths, line spaces, and text fonts are prescribed; please do not 
-alter them. You may note peculiarities. For example, the head margin
-measures proportionately more than is customary. This measurement 
-and others are deliberate, using specifications that anticipate your paper 
-as one part of the entire proceedings, and not as an independent document. 
-Please do not revise any of the current designations.
+\todo{Conclude Section I with 3--4 bulleted contributions and a brief roadmap of the paper.}
 
-\section{Prepare Your Paper Before Styling}
-Before you begin to format your paper, first write and save the content as a 
-separate text file. Complete all content and organizational editing before 
-formatting. Please note sections \ref{AA}--\ref{SCM} below for more information on 
-proofreading, spelling and grammar.
+% ==============================================================================
+% SECTION II: DATASET AND EVALUATION PROTOCOL
+% ==============================================================================
+\section{Dataset Analysis and Experimental Protocol}
 
-Keep your text and graphic files separate until after the text has been 
-formatted and styled. Do not number text heads---{\LaTeX} will do that 
-for you.
-
-\subsection{Abbreviations and Acronyms}\label{AA}
-Define abbreviations and acronyms the first time they are used in the text, 
-even after they have been defined in the abstract. Abbreviations such as 
-IEEE, SI, MKS, CGS, ac, dc, and rms do not have to be defined. Do not use 
-abbreviations in the title or heads unless they are unavoidable.
-
-\subsection{Units}
-\begin{itemize}
-\item Use either SI (MKS) or CGS as primary units. (SI units are encouraged.) English units may be used as secondary units (in parentheses). An exception would be the use of English units as identifiers in trade, such as ``3.5-inch disk drive''.
-\item Avoid combining SI and CGS units, such as current in amperes and magnetic field in oersteds. This often leads to confusion because equations do not balance dimensionally. If you must use mixed units, clearly state the units for each quantity that you use in an equation.
-\item Do not mix complete spellings and abbreviations of units: ``Wb/m\textsuperscript{2}'' or ``webers per square meter'', not ``webers/m\textsuperscript{2}''. Spell out units when they appear in text: ``. . . a few henries'', not ``. . . a few H''.
-\item Use a zero before decimal points: ``0.25'', not ``.25''. Use ``cm\textsuperscript{3}'', not ``cc''.)
-\end{itemize}
-
-\subsection{Equations}
-Number equations consecutively. To make your 
-equations more compact, you may use the solidus (~/~), the exp function, or 
-appropriate exponents. Italicize Roman symbols for quantities and variables, 
-but not Greek symbols. Use a long dash rather than a hyphen for a minus 
-sign. Punctuate equations with commas or periods when they are part of a 
-sentence, as in:
-\begin{equation}
-a+b=\gamma\label{eq}
-\end{equation}
-
-Be sure that the 
-symbols in your equation have been defined before or immediately following 
-the equation. Use ``\eqref{eq}'', not ``Eq.~\eqref{eq}'' or ``equation \eqref{eq}'', except at 
-the beginning of a sentence: ``Equation \eqref{eq} is . . .''
-
-\subsection{\LaTeX-Specific Advice}
-
-Please use ``soft'' (e.g., \verb|\eqref{Eq}|) cross references instead
-of ``hard'' references (e.g., \verb|(1)|). That will make it possible
-to combine sections, add equations, or change the order of figures or
-citations without having to go through the file line by line.
-
-Please don't use the \verb|{eqnarray}| equation environment. Use
-\verb|{align}| or \verb|{IEEEeqnarray}| instead. The \verb|{eqnarray}|
-environment leaves unsightly spaces around relation symbols.
-
-Please note that the \verb|{subequations}| environment in {\LaTeX}
-will increment the main equation counter even when there are no
-equation numbers displayed. If you forget that, you might write an
-article in which the equation numbers skip from (17) to (20), causing
-the copy editors to wonder if you've discovered a new method of
-counting.
-
-{\BibTeX} does not work by magic. It doesn't get the bibliographic
-data from thin air but from .bib files. If you use {\BibTeX} to produce a
-bibliography you must send the .bib files. 
-
-{\LaTeX} can't read your mind. If you assign the same label to a
-subsubsection and a table, you might find that Table I has been cross
-referenced as Table IV-B3. 
-
-{\LaTeX} does not have precognitive abilities. If you put a
-\verb|\label| command before the command that updates the counter it's
-supposed to be using, the label will pick up the last counter to be
-cross referenced instead. In particular, a \verb|\label| command
-should not go before the caption of a figure or a table.
-
-Do not use \verb|\nonumber| inside the \verb|{array}| environment. It
-will not stop equation numbers inside \verb|{array}| (there won't be
-any anyway) and it might stop a wanted equation number in the
-surrounding equation.
-
-\subsection{Some Common Mistakes}\label{SCM}
-\begin{itemize}
-\item The word ``data'' is plural, not singular.
-\item The subscript for the permeability of vacuum $\mu_{0}$, and other common scientific constants, is zero with subscript formatting, not a lowercase letter ``o''.
-\item In American English, commas, semicolons, periods, question and exclamation marks are located within quotation marks only when a complete thought or name is cited, such as a title or full quotation. When quotation marks are used, instead of a bold or italic typeface, to highlight a word or phrase, punctuation should appear outside of the quotation marks. A parenthetical phrase or statement at the end of a sentence is punctuated outside of the closing parenthesis (like this). (A parenthetical sentence is punctuated within the parentheses.)
-\item A graph within a graph is an ``inset'', not an ``insert''. The word alternatively is preferred to the word ``alternately'' (unless you really mean something that alternates).
-\item Do not use the word ``essentially'' to mean ``approximately'' or ``effectively''.
-\item In your paper title, if the words ``that uses'' can accurately replace the word ``using'', capitalize the ``u''; if not, keep using lower-cased.
-\item Be aware of the different meanings of the homophones ``affect'' and ``effect'', ``complement'' and ``compliment'', ``discreet'' and ``discrete'', ``principal'' and ``principle''.
-\item Do not confuse ``imply'' and ``infer''.
-\item The prefix ``non'' is not a word; it should be joined to the word it modifies, usually without a hyphen.
-\item There is no period after the ``et'' in the Latin abbreviation ``et al.''.
-\item The abbreviation ``i.e.'' means ``that is'', and the abbreviation ``e.g.'' means ``for example''.
-\end{itemize}
-An excellent style manual for science writers is \cite{b7}.
-
-\subsection{Authors and Affiliations}
-\textbf{The class file is designed for, but not limited to, six authors.} A 
-minimum of one author is required for all conference articles. Author names 
-should be listed starting from left to right and then moving down to the 
-next line. This is the author sequence that will be used in future citations 
-and by indexing services. Names should not be listed in columns nor group by 
-affiliation. Please keep your affiliations as succinct as possible (for 
-example, do not differentiate among departments of the same organization).
-
-\subsection{Identify the Headings}
-Headings, or heads, are organizational devices that guide the reader through 
-your paper. There are two types: component heads and text heads.
-
-Component heads identify the different components of your paper and are not 
-topically subordinate to each other. Examples include Acknowledgments and 
-References and, for these, the correct style to use is ``Heading 5''. Use 
-``figure caption'' for your Figure captions, and ``table head'' for your 
-table title. Run-in heads, such as ``Abstract'', will require you to apply a 
-style (in this case, italic) in addition to the style provided by the drop 
-down menu to differentiate the head from the text.
-
-Text heads organize the topics on a relational, hierarchical basis. For 
-example, the paper title is the primary text head because all subsequent 
-material relates and elaborates on this one topic. If there are two or more 
-sub-topics, the next level head (uppercase Roman numerals) should be used 
-and, conversely, if there are not at least two sub-topics, then no subheads 
-should be introduced.
-
-\subsection{Figures and Tables}
-\paragraph{Positioning Figures and Tables} Place figures and tables at the top and 
-bottom of columns. Avoid placing them in the middle of columns. Large 
-figures and tables may span across both columns. Figure captions should be 
-below the figures; table heads should appear above the tables. Insert 
-figures and tables after they are cited in the text. Use the abbreviation 
-``Fig.~\ref{fig}'', even at the beginning of a sentence.
+\subsection{PhysioNet/CinC 2016 Database}
+\todo{Describe the six clinical subsets listed in Table~\ref{tab:dataset_stats}, sampling rate (2,000~Hz), recording-length variance, class skew, and the 16$\times$ amplitude standard deviation shift between recording devices (\texttt{training-a} vs. \texttt{training-e}).}
 
 \begin{table}[htbp]
-\caption{Table Type Styles}
-\begin{center}
-\begin{tabular}{|c|c|c|c|}
-\hline
-\textbf{Table}&\multicolumn{3}{|c|}{\textbf{Table Column Head}} \\
-\cline{2-4} 
-\textbf{Head} & \textbf{\textit{Table column subhead}}& \textbf{\textit{Subhead}}& \textbf{\textit{Subhead}} \\
-\hline
-copy& More table copy$^{\mathrm{a}}$& &  \\
-\hline
-\multicolumn{4}{l}{$^{\mathrm{a}}$Sample of a Table footnote.}
-\end{tabular}
-\label{tab1}
-\end{center}
+\caption{PhysioNet/CinC 2016 Dataset Breakdown by Clinical Subset}
+\label{tab:dataset_stats}
+\centering
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Subset} & \textbf{Total} & \textbf{Normal (\%)} & \textbf{Abnormal (\%)} & \textbf{Share (\%)} & \textbf{Std $\sigma$} \\
+\midrule
+\texttt{training-a} & 409  & 117 (28.6)  & 292 (71.4) & 12.6 & 0.022 \\
+\texttt{training-b} & 490  & 386 (78.8)  & 104 (21.2) & 15.1 & 0.194 \\
+\texttt{training-c} & 31   & 7 (22.6)    & 24 (77.4)  & 1.0  & 0.030 \\
+\texttt{training-d} & 55   & 27 (49.1)   & 28 (50.9)  & 1.7  & 0.037 \\
+\texttt{training-e} & 2141 & 1958 (91.5) & 183 (8.5)  & 66.1 & 0.352 \\
+\texttt{training-f} & 114  & 80 (70.2)   & 34 (29.8)  & 3.5  & 0.090 \\
+\midrule
+\textbf{Total}      & \textbf{3240} & \textbf{2575 (79.5)} & \textbf{665 (20.5)} & \textbf{100.0} & -- \\
+\bottomrule
+\end{tabular}%
+}
 \end{table}
 
+\subsection{Leakage-Free Splitting and Evaluation Metrics}
+\todo{State the deterministic recording-level 80/20 stratified split per subset (\texttt{SPLIT\_SEED = 42}, zero recording or segment leakage between train and validation) and justify tracking Sensitivity ($Se$), Specificity ($Sp$), Mean Accuracy ($\mathrm{MAcc}$), and Accuracy ($\mathrm{Acc}$) due to class imbalance \cite{clifford2016}, as defined in \eqref{eq:metrics}.}
+
+\begin{equation}
+Se = \frac{TP}{TP + FN}, \quad Sp = \frac{TN}{TN + FP}, \quad \mathrm{MAcc} = \frac{Se + Sp}{2}.
+\label{eq:metrics}
+\end{equation}
+
+% ==============================================================================
+% SECTION III: MULTI-PARADIGM EXPLORATION (THREE TEAM BRANCHES)
+% ==============================================================================
+\section{Initial Multi-Paradigm Exploration}
+\todo{Explain how the team split into three parallel engineering tracks to benchmark distinct inductive biases on PCG audio \cite{audio_survey, mccarthy2025}, summarized in Table~\ref{tab:three_branches}.}
+
+\subsection{Branch 1: Lightweight 2D-CNN on Log-Mel Spectrograms}
+\todo{Summarize \texttt{other\_branch}: 1,282-parameter 2-block 2D-CNN on 25--400~Hz Log-Mel 5~s windows with weighted cross-entropy ($\mathrm{MAcc}=87.3\%$, $\mathrm{Acc}=86.8\%$, 3.97~ms/rec CPU), its discovery of cross-source domain shift on \texttt{training-f}, and diminishing returns when scaling 18$\times$ to 23.6k parameters.}
+
+\subsection{Branch 2: Lightweight Transformer (Linformer) and 1D-CNN}
+\todo{Summarize \texttt{other\_branch\_2}: 2-layer Linformer (67,490 params, 4 heads, $\mathrm{MAcc}=90.7\%$, $\sim 3$~ms/rec) vs. 4-block 1D-CNN baseline (66,865 params, $\mathrm{MAcc}=91.6\%$, 4~ms/rec) on 1~kHz filtered 5~s windows. Conclude why Transformers are heavier and less sample-efficient than convolutional models on small PCG corpora \cite{zhao_transformer}.}
+
+\subsection{Branch 3: Raw-Waveform Diagonal State Space Model}
+\todo{Summarize the main branch: \texttt{AudioSSMClassifier} using pure-real diagonal S4D layers (\texttt{S4DRealLayer}, $O(L \log L)$ FFT convolution) \cite{gu2022s4, gu2022s4d, bourdois_ssm}. Present our controlled 40-epoch scaling ablations across \texttt{d\_model}, \texttt{d\_state}, FFN expansion, \texttt{stem\_channels}, and masked attentive pooling: scaling 5.4$\times$ (16.5k to 88.8k params) hit the exact same ceiling ($\approx 90.5\%$ accuracy, 0.221--0.232 loss), proving a representation bottleneck rather than capacity shortage.}
+
+\begin{table}[htbp]
+\caption{Comparison of the Three Initial Team Exploration Branches}
+\label{tab:three_branches}
+\centering
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+\textbf{Branch / Model} & \textbf{Input} & \textbf{Params} & \textbf{Se (\%)} & \textbf{Sp (\%)} & \textbf{MAcc (\%)} \\
+\midrule
+2D-CNN Light (B1)    & Log-Mel 5~s & 1,282  & 88.0 & 86.5 & 87.3 \\
+Linformer (B2)       & Raw 1~kHz   & 67,490 & 92.0 & 89.4 & 90.7 \\
+1D-CNN Baseline (B2) & Raw 1~kHz   & 66,865 & 91.0 & 92.2 & 91.6 \\
+Raw S4D-Real (B3)    & Raw 2~kHz   & 16,482 & 66.4 & 96.4 & 81.4 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+% ==============================================================================
+% SECTION IV: DOMAIN-SHIFT DIAGNOSIS AND ENSEMBLE PARADIGMS
+% ==============================================================================
+\section{Domain-Shift Diagnosis and Ensemble Strategies}
+
+\subsection{Per-Subset Failure Analysis (\texttt{training-a} to \texttt{training-f})}
+\todo{Analyze Table~\ref{tab:per_subset_ssm}: a tiny 16.5k SSM already achieves 99.30\% accuracy (0.0268 loss) on \texttt{training-e} (66\% of the dataset), while collapsing to 36.36\% on \texttt{training-d} and 68.29\% on \texttt{training-a}. Show how global accuracy hides subset-specific underfitting.}
+
+\begin{table}[htbp]
+\caption{Per-Subset Small SSM Training Summary (16,482 Params Each)}
+\label{tab:per_subset_ssm}
+\centering
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Subset} & \textbf{$N_{\text{tr}}$} & \textbf{$N_{\text{val}}$} & \textbf{Ep.} & \textbf{Tr. Loss} & \textbf{Val Loss} & \textbf{Acc (\%)} \\
+\midrule
+\texttt{training-a} & 327  & 82  & 28 & 0.5483 & 0.5364 & 68.29 \\
+\texttt{training-b} & 392  & 98  & 2  & 0.5419 & 0.4315 & 84.69 \\
+\texttt{training-c} & 24   & 7   & 1  & 0.6826 & 0.5993 & 71.43 \\
+\texttt{training-d} & 44   & 11  & 7  & 0.6282 & 0.7231 & 36.36 \\
+\texttt{training-e} & 1712 & 429 & 14 & 0.0330 & 0.0268 & \textbf{99.30} \\
+\texttt{training-f} & 91   & 23  & 35 & 0.5044 & 0.5784 & 78.26 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Bagging vs. Mixture of Experts vs. Gated MLP}
+\todo{Formally define and contrast the three combination paradigms tested in our study, referencing Table~\ref{tab:bagging_vs_moe}:}
+\begin{enumerate}
+    \item \textbf{Bagging Classifier:} \todo{Define uniform aggregation $\hat{y}(x) = \sum_{m=1}^{M} f_m(x)$; explain why quantity-wise voting fails under skewed subset priors (\texttt{b, e, f} drown out \texttt{a, c}, dropping sensitivity to 47.66\% in Table~\ref{tab:bagging_vs_moe}).}
+    \item \textbf{Mixture of Experts (MoE) / Subset Specialists:} \todo{Define domain-partitioned specialists trained per subset (\texttt{a..f}) or hard-subset groups (\texttt{a-d}, \texttt{a-c-d}, \texttt{a-c-d-f}, \texttt{a-b-c-d-f}); explain why data scarcity on \texttt{c} and \texttt{d} prevents individual specialists from generalizing.}
+    \item \textbf{Gated MLP / Input-Conditioned Router \cite{hsu_gated_mlp}:} \todo{Define input-dependent gating over complementary modalities trained jointly on all data, allowing the network to weight each branch by relevance to the current recording rather than majority count.}
+\end{enumerate}
+
+\begin{table*}[htbp]
+\caption{Cross-Subset Validation Accuracy (\%) and Combined Metrics: Per-Subset Models vs. Bagging vs. Global Baseline}
+\label{tab:bagging_vs_moe}
+\centering
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{a} & \textbf{b} & \textbf{c} & \textbf{d} & \textbf{e} & \textbf{f} & \textbf{ALL (\%)} & \textbf{Loss} & \textbf{Se (\%)} & \textbf{Sp (\%)} & \textbf{MAcc (\%)} \\
+\midrule
+\texttt{model\_training-a} & 68.29 & 15.31 & 71.43 & 27.27 & 36.60 & 56.52 & 38.46 & 0.9545 & 86.72 & 26.63 & 56.67 \\
+\texttt{model\_training-b} & 26.83 & 84.69 & 28.57 & 72.73 & 91.84 & 56.52 & 80.31 & 0.4900 & 0.00  & 100.00 & 50.00 \\
+\texttt{model\_training-c} & 73.17 & 34.69 & 71.43 & 27.27 & 9.09  & 43.48 & 23.38 & 1.0177 & 98.44 & 4.98  & 51.71 \\
+\texttt{model\_training-d} & 41.46 & 79.59 & 57.14 & 36.36 & 74.36 & 43.48 & 70.15 & 0.6210 & 46.09 & 76.05 & 61.07 \\
+\texttt{model\_training-e} & 46.34 & 84.69 & 42.86 & 9.09  & 99.30 & 56.52 & 87.08 & 0.6148 & 46.09 & 97.13 & 71.61 \\
+\texttt{model\_training-f} & 26.83 & 84.69 & 28.57 & 72.73 & 90.91 & 78.26 & 80.00 & 0.5403 & 3.91  & 98.66 & 51.28 \\
+\midrule
+\texttt{bagged\_sum\_logits} & 50.00 & 84.69 & 57.14 & 9.09  & 99.53 & 56.52 & 87.85 & 0.3622 & 47.66 & 97.70 & 72.68 \\
+\texttt{bagged\_sum\_probs}  & 50.00 & 84.69 & 57.14 & 9.09  & 99.30 & 56.52 & 87.54 & 0.5147 & 46.88 & 97.51 & 72.19 \\
+\texttt{raw\_ssm\_all}       & 69.51 & 84.69 & 85.71 & 18.18 & 99.30 & 60.87 & \textbf{90.46} & \textbf{0.2378} & \textbf{66.41} & 96.36 & \textbf{81.38} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\todo{Briefly note that preliminary tests with oversized backbones (e.g., an 11.18M-parameter ResNet18) overfitted within 5 epochs on 2,592 recordings, motivating our shift toward a compact, purpose-built multimodal architecture.}
+
+% ==============================================================================
+% SECTION V: PROPOSED ARCHITECTURE & METHODOLOGY (KOLIBRI-STYLE SPECIFICATION)
+% ==============================================================================
+\section{Proposed Architecture: Multi-Branch Gated Hybrid}
+\todo{Give a crisp architectural overview of \texttt{MultiBranchGatedHybridClassifier}, emphasizing design principles: (1) end-to-end raw waveform input $[B, 1, L_{\text{raw}}]$ with internal padding-invariant frontends; (2) complementary 1D temporal and 2D spectral inductive biases under a strict 80k-parameter budget; and (3) input-conditioned gated routing with modality dropout.}
+
+\subsection{Architectural Specification and Parameter Budget}
+\todo{Walk through Table~\ref{tab:arch_spec}, detailing exact tensor shapes, layer counts, normalization, activation functions, and parameter counts for every sub-module.}
+
+\begin{table*}[htbp]
+\caption{Complete Architectural Specification of MultiBranchGatedHybridClassifier (ssm\_all\_3, 80,032 Total Parameters)}
+\label{tab:arch_spec}
+\centering
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llllrr@{}}
+\toprule
+\textbf{Branch / Module} & \textbf{Stage / Layer} & \textbf{Configuration} & \textbf{Output Shape} & \textbf{Params} & \textbf{Share (\%)} \\
+\midrule
+\multirow{4}{*}{\shortstack[l]{\textbf{1D Temporal Branch}\\\texttt{SimpleSSMClassifier}\\(Raw 2~kHz waveform)}}
+ & Conv Stem 1 & \texttt{Conv1d}(1$\to$24, $k{=}15, s{=}8, p{=}7$) + BN + GELU & $[B, 24, L/8]$ & 432 & 0.54 \\
+ & Conv Stem 2 & \texttt{Conv1d}(24$\to$32, $k{=}7, s{=}4, p{=}3$) + BN + GELU & $[B, 32, L/32]$ & 5,472 & 6.84 \\
+ & \texttt{MinimalRealSSM} & Pre-LN + S4D-Real ($d{=}32, N{=}24$) + GELU + \texttt{Linear}(32, 32) & $[B, 32, L/32]$ & 3,488 & 4.36 \\
+ & Masked Dual Pool + Head & Masked Mean$\oplus$Max + LN(64) + \texttt{Linear}(64, 2) & $[B, 64]$, $[B, 2]$ & 258 & 0.32 \\
+\midrule
+\multirow{6}{*}{\shortstack[l]{\textbf{2D Spectral Branches}\\\texttt{Simple2DCNNClassifier}\\($\times 3$: MFCC, Log-Mel, Mel)}}
+ & \texttt{Selectable2DTransform} & $f_s{=}2000$, $n_{\text{fft}}{=}256$, hop$=64$, $40$ bins + $\Delta, \Delta^2$ + Masked Norm & $[B, 3, 40, T]$ & 6 & 0.01 \\
+ & Conv Block 1 & \texttt{Conv2d}(3$\to$16, $k{=}3, p{=}1$) + BN + GELU + \texttt{MaxPool2d}(2) & $[B, 16, 20, T/2]$ & 480 & 0.60 \\
+ & Conv Block 2 & \texttt{Conv2d}(16$\to$32, $k{=}3, p{=}1$) + BN + GELU + \texttt{MaxPool2d}(2) & $[B, 32, 10, T/4]$ & 4,704 & 5.88 \\
+ & Conv Block 3 & \texttt{Conv2d}(32$\to$48, $k{=}3, p{=}1$) + BN + GELU + \texttt{MaxPool2d}(2) & $[B, 48, 5, T/8]$ & 13,968 & 17.45 \\
+ & Masked Dual Pool + Head & Freq-Avg + Masked Mean$\oplus$Max + LN(96) + \texttt{Linear}(96, 2) & $[B, 96]$, $[B, 2]$ & 386 & 0.48 \\
+ & \textit{Subtotal per 2D branch} & \textit{Identical topology across MFCC, Log-Mel, and Mel} & -- & \textit{19,544} & \textit{24.42} \\
+\midrule
+\multirow{3}{*}{\shortstack[l]{\textbf{Gated Router}\\($K{=}4$ branches)}}
+ & Hidden Projection & \texttt{Linear}($352 + 8 \to 32$) + GELU + Dropout & $[B, 32]$ & 11,552 & 14.43 \\
+ & Gate Head & \texttt{Linear}(32$\to$4) + \texttt{softmax} & $[B, 4]$ & 132 & 0.16 \\
+ & Refinement Head & \texttt{Linear}(32$\to$2) (scaled by $0.5$) & $[B, 2]$ & 66 & 0.08 \\
+\midrule
+\textbf{Total (\texttt{ssm\_all\_3})} & \textbf{1 SSM + 3 CNN + Router} & \textbf{All 4 branches active end-to-end} & $[B, 2]$ & \textbf{80,032} & \textbf{100.00} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\subsection{1D Temporal Branch: Minimal Real Diagonal SSM}
+\todo{Formalize the continuous-time diagonal state equation parameterized with strictly negative eigenvalues $A = -\exp(\log A) \in \mathbb{R}^{D \times N}$ and log-uniformly initialized step sizes $\Delta t \in [0.001, 0.05]$ \cite{gu2022s4d}, governed by \eqref{eq:ssm_kernel} and \eqref{eq:ssm_fft}:}
+\begin{equation}
+K_d(t) = \sum_{n=1}^{N} C_{d,n} B_{d,n} \Delta t_d \exp\!\left(A_{d,n} \Delta t_d \, t\right), \quad t \in \{0,\dots,L{-}1\},
+\label{eq:ssm_kernel}
+\end{equation}
+\begin{equation}
+y = \mathcal{F}^{-1}\!\left(\mathcal{F}(x) \odot \mathcal{F}(K)\right)_{1:L} + D \odot x.
+\label{eq:ssm_fft}
+\end{equation}
+\todo{Explain how the causal FFT convolution achieves $O(L \log L)$ complexity over variable-length recordings and preserves exact zero-padding invariance when paired with masked dual pooling.}
+
+\subsection{2D Spectral Branches: Padding-Masked Multi-Transform Frontends}
+\todo{Detail the three time-frequency representations (\texttt{mfcc}, \texttt{log\_mel}, \texttt{mel}) computed internally from raw waveforms without altering dataset loaders. Explain valid-length inference $L_{\text{valid}}$ from zero-padded batches, last-frame replication prior to $\Delta / \Delta^2$ computation (preventing silence-cliff artifacts), and masked per-recording standardization in \eqref{eq:masked_norm}:}
+\begin{equation}
+\hat{S}_{c,f,t} = \gamma_c \frac{S_{c,f,t} - \mu_c^{\text{mask}}}{\sqrt{(\sigma_c^{\text{mask}})^2 + \epsilon}} \cdot M_t + \beta_c M_t,
+\label{eq:masked_norm}
+\end{equation}
+where $M_t \in \{0, 1\}$ masks valid non-padded frames. \todo{Explain masked dual pooling ($\mathbf{h}_{\text{mean}} \oplus \mathbf{h}_{\text{max}}$), which captures both sustained baseline rhythm and transient systolic/diastolic murmurs.}
+
+\subsection{Input-Conditioned Gated Router and Modality Dropout}
+\todo{Formally describe the $K$-branch gated fusion mechanism in \eqref{eq:router_h}--\eqref{eq:router_out}, combining branch embeddings $\mathbf{f}_k \in \mathbb{R}^{d_k}$ and logits $\mathbf{z}_k \in \mathbb{R}^{2}$ for $k \in \{1,\dots,K\}$:}
+\begin{align}
+\mathbf{u}(x) &= \mathrm{GELU}\!\left(W_r \big[\mathbf{f}_1 \oplus \dots \oplus \mathbf{f}_K \oplus \mathbf{z}_1 \oplus \dots \oplus \mathbf{z}_K\big] + \mathbf{b}_r\right), \label{eq:router_h} \\
+\mathbf{g}(x) &= \mathrm{softmax}\!\left(W_g \mathbf{u}(x) + \mathbf{b}_g\right) \in \Delta^{K-1}, \label{eq:router_g} \\
+\mathbf{z}_{\text{fused}}(x) &= \sum_{k=1}^{K} g_k(x)\,\mathbf{z}_k(x) + 0.5\left(W_{\text{ref}}\mathbf{u}(x) + \mathbf{b}_{\text{ref}}\right). \label{eq:router_out}
+\end{align}
+\todo{Explain per-sample modality dropout during training (with probability $p_{\text{mod}}$, routing a sample exclusively through one randomly drawn branch) to prevent branch co-adaptation and ensure every modality remains independently calibrated.}
+
+\subsection{Combinatorial Proxy Search and Optimization Recipe}
+\todo{Describe our two-stage experimental protocol summarized in Table~\ref{tab:optim_recipe}: (1) parallel Optuna TPE search over all 7 non-empty subsets of $\{\text{MFCC}, \text{Log-Mel}, \text{Mel}\}$ paired with \texttt{SimpleSSM}, maximizing validation accuracy (\texttt{monitor="accuracy"}) with lower-loss tie-breaking; (2) full-horizon training of the winning configuration (up to 1,000 epochs, patience 50).}
+
+\begin{table}[htbp]
+\caption{Optimization and Hyperparameter Search Configuration}
+\label{tab:optim_recipe}
+\centering
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Setting} & \textbf{Optuna Proxy Search} & \textbf{Final Winning Run} \\
+\midrule
+Objective metric      & Max Val Accuracy & Max Val Accuracy \\
+Optimizer             & AdamW (AMP FP16) & AdamW (AMP FP16) \\
+Learning rate         & $[2{\times}10^{-4}, 1.5{\times}10^{-3}]$ (log) & $6.83{\times}10^{-4}$ \\
+Weight decay          & $[10^{-4}, 5{\times}10^{-3}]$ (log) & $1.84{\times}10^{-3}$ \\
+Dropout / Mod. drop   & $[0.10, 0.35]$ / $[0.05, 0.35]$ & $0.210$ / $0.070$ \\
+Gate hidden / Batch   & $\{24, 32, 48\}$ / $\{8, 16\}$ & $32$ / $8$ \\
+Horizon / Patience    & 45 epochs / 12 & 1,000 epochs / 50 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+% ==============================================================================
+% SECTION VI: EXPERIMENTAL RESULTS AND BENCHMARKING
+% ==============================================================================
+\section{Experimental Results and Analysis}
+
+\subsection{Comparison Across All Seven Modality Combinations}
+\todo{Introduce Table~\ref{tab:7_combos}, summarizing how every combination of 2D spectral branches improves substantially over standalone \texttt{ssm\_raw} ($88.92\%$ Acc, $78.36\%$ MAcc), with \texttt{ssm\_mfcc} already reaching $93.54\%$ Acc ($0.1640$ loss) at 34.6k params and the 4-branch \texttt{ssm\_all\_3} reaching $94.77\%$ Acc and $91.14\%$ MAcc at 80.0k params.}
+
+\begin{table*}[htbp]
+\caption{Performance, Size, and Inference Latency of ssm\_raw and All Seven Modality Combinations on Combined Validation Set (ALL)}
+\label{tab:7_combos}
+\centering
+\setlength{\tabcolsep}{5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\textbf{Combination} & \textbf{Params} & \textbf{ms / rec} & \textbf{Val Acc (\%)} & \textbf{Val Loss} & \textbf{Se (\%)} & \textbf{Sp (\%)} & \textbf{MAcc (\%)} \\
+\midrule
+\texttt{ssm\_raw} (standalone) & 9,650  & \textbf{0.197} & 88.92 & 0.2717 & 60.94 & 95.79 & 78.36 \\
+\texttt{ssm\_mel}              & 34,606 & 0.555 & 90.31 & 0.2487 & 71.09 & 95.02 & 83.06 \\
+\texttt{ssm\_log\_mel}         & 34,606 & 0.548 & 92.46 & 0.1983 & 72.66 & \textbf{97.32} & 84.99 \\
+\texttt{ssm\_log\_mel\_mel}    & 57,319 & 0.885 & 92.92 & 0.2184 & 78.12 & 96.55 & 87.34 \\
+\texttt{ssm\_mfcc\_log\_mel}   & 61,607 & 0.903 & 93.38 & 0.1874 & 78.12 & 97.13 & 87.63 \\
+\texttt{ssm\_mfcc\_mel}        & 57,319 & 0.900 & 93.54 & 0.1695 & 82.81 & 96.17 & 89.49 \\
+\texttt{ssm\_mfcc}             & 34,606 & 0.539 & 93.54 & \textbf{0.1640} & 84.38 & 95.79 & 90.08 \\
+\texttt{ssm\_all\_3} (Optuna)  & 80,032 & 1.192 & \textbf{94.77} & 0.2555 & \textbf{85.16} & 97.13 & \textbf{91.14} \\
+\texttt{FINAL\_ssm\_all\_3} (1000 ep.) & 80,032 & \todo{final} & \todo{final} & \todo{final} & \todo{final} & \todo{final} & \todo{final} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
 \begin{figure}[htbp]
-\centerline{\includegraphics{fig1.png}}
-\caption{Example of a figure caption.}
-\label{fig}
+\centering
+\includeplot{fig_01_combos_metrics.png}
+\caption{Validation Accuracy, MAcc, Sensitivity ($Se$), and Specificity ($Sp$) across \texttt{ssm\_raw}, all seven modality combinations, and the final long-horizon model.}
+\label{fig:combos_metrics}
 \end{figure}
 
-Figure Labels: Use 8 point Times New Roman for Figure labels. Use words 
-rather than symbols or abbreviations when writing Figure axis labels to 
-avoid confusing the reader. As an example, write the quantity 
-``Magnetization'', or ``Magnetization, M'', not just ``M''. If including 
-units in the label, present them within parentheses. Do not label axes only 
-with units. In the example, write ``Magnetization (A/m)'' or ``Magnetization 
-\{A[m(1)]\}'', not just ``A/m''. Do not label axes with a ratio of 
-quantities and units. For example, write ``Temperature (K)'', not 
-``Temperature/K''.
+\todo{Discuss Fig.~\ref{fig:combos_metrics}: analyze the four-metric progression across all models, highlighting how Specificity ($Sp$) stays consistently high ($95$--$97\%$) across every model while Sensitivity ($Se$) jumps by $+24.2$~pp from \texttt{ssm\_raw} ($60.94\%$) to \texttt{ssm\_all\_3} ($85.16\%$), driving the $+12.8$~pp surge in $\mathrm{MAcc}$ ($78.36\% \to 91.14\%$).}
 
-\section*{Acknowledgment}
+\begin{figure}[htbp]
+\centering
+\includeplot{fig_02_efficiency_frontier.png}
+\caption{Pareto efficiency frontier: trainable parameter count (in thousands) and per-recording inference latency versus validation accuracy.}
+\label{fig:efficiency_frontier}
+\end{figure}
 
-The preferred spelling of the word ``acknowledgment'' in America is without 
-an ``e'' after the ``g''. Avoid the stilted expression ``one of us (R. B. 
-G.) thanks $\ldots$''. Instead, try ``R. B. G. thanks$\ldots$''. Put sponsor 
-acknowledgments in the unnumbered footnote on the first page.
+\todo{Discuss Fig.~\ref{fig:efficiency_frontier}: identify the Pareto-optimal models---\texttt{ssm\_raw} (9.7k, 0.20~ms, $88.92\%$), \texttt{ssm\_mfcc} (34.6k, 0.54~ms, $93.54\%$), and \texttt{ssm\_all\_3} (80.0k, 1.19~ms, $94.77\%$)---and note that all models remain orders of magnitude smaller than standard 2D vision backbones while running near 1~ms/recording.}
 
-\section*{References}
+\begin{figure}[htbp]
+\centering
+\includeplot{fig_03_subset_heatmap.png}
+\caption{Per-subset validation accuracy (\%) heatmap across clinical sources \texttt{training-a} through \texttt{training-f} and the combined set (\texttt{ALL}).}
+\label{fig:subset_heatmap}
+\end{figure}
 
-Please number citations consecutively within brackets \cite{b1}. The 
-sentence punctuation follows the bracket \cite{b2}. Refer simply to the reference 
-number, as in \cite{b3}---do not use ``Ref. \cite{b3}'' or ``reference \cite{b3}'' except at 
-the beginning of a sentence: ``Reference \cite{b3} was the first $\ldots$''
+\todo{Discuss Fig.~\ref{fig:subset_heatmap}: detail how \texttt{ssm\_all\_3} resolves the domain-shift failures diagnosed in Section~IV, lifting \texttt{training-a} from $62.2\%$ to $85.4\%$, \texttt{training-c} to $100.0\%$, \texttt{training-d} from $54.5\%$ to $72.7\%$, and \texttt{training-f} from $56.5\%$ to $95.7\%$, while preserving $99.5\%$ on \texttt{training-e}.}
 
-Number footnotes separately in superscripts. Place the actual footnote at 
-the bottom of the column in which it was cited. Do not put footnotes in the 
-abstract or reference list. Use letters for table footnotes.
+\subsection{Modality Profit and Router Interpretability}
+\todo{Introduce Table~\ref{tab:modality_profit}, quantifying exact Leave-One-Modality-Out (LOMO) marginal profit inside the winning \texttt{ssm\_all\_3} model: every single modality delivers strictly positive profit on both Accuracy and $\mathrm{MAcc}$.}
 
-Unless there are six authors or more give all authors' names; do not use 
-``et al.''. Papers that have not been published, even if they have been 
-submitted for publication, should be cited as ``unpublished'' \cite{b4}. Papers 
-that have been accepted for publication should be cited as ``in press'' \cite{b5}. 
-Capitalize only the first word in a paper title, except for proper nouns and 
-element symbols.
+\begin{table*}[htbp]
+\caption{Exact Modality Profit Breakdown (Standalone Branch vs. Leave-One-Modality-Out vs. Full Hybrid ssm\_all\_3 on ALL)}
+\label{tab:modality_profit}
+\centering
+\setlength{\tabcolsep}{5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\textbf{Modality Branch} & \textbf{Params} & \textbf{Solo Acc (\%)} & \textbf{Solo MAcc (\%)} & \textbf{Without Mod. (\%)} & \textbf{Full Hybrid (\%)} & \textbf{$\Delta$Acc (pp)} & \textbf{$\Delta$MAcc (pp)} \\
+\midrule
+\texttt{ssm\_raw}     & 9,650  & 83.23 & 70.39 & 91.08 & 94.77 & +3.69 & +2.89 \\
+\texttt{cnn\_mfcc}    & 19,544 & \textbf{89.23} & 78.85 & 92.77 & 94.77 & +2.00 & +1.83 \\
+\texttt{cnn\_log\_mel} & 19,544 & 84.77 & \textbf{88.45} & 89.54 & 94.77 & \textbf{+5.23} & \textbf{+14.46} \\
+\texttt{cnn\_mel}     & 19,544 & 81.54 & 55.19 & 93.85 & 94.77 & +0.92 & +0.87 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
 
-For papers published in translation journals, please give the English 
-citation first, followed by the original foreign-language citation \cite{b6}.
+\begin{figure}[htbp]
+\centering
+\includeplot{fig_04_solo_vs_lomo_vs_hybrid.png}
+\caption{Validation accuracy of each modality alone versus Leave-One-Modality-Out (LOMO) versus the full gated hybrid (\texttt{ssm\_all\_3}).}
+\label{fig:solo_lomo}
+\end{figure}
 
+\todo{Discuss Fig.~\ref{fig:solo_lomo}: explain why no individual branch alone exceeds $89.23\%$ (\texttt{cnn\_mfcc}) yet their gated fusion reaches $94.77\%$ ($+5.54$~pp above the strongest internal branch), and why removing any branch strictly degrades performance.}
+
+\begin{figure}[htbp]
+\centering
+\includeplot{fig_05_modality_marginal_profit.png}
+\caption{Marginal profit ($\Delta\text{Acc}$ and $\Delta\text{MAcc}$ in percentage points) contributed by each modality inside \texttt{ssm\_all\_3}.}
+\label{fig:marginal_profit}
+\end{figure}
+
+\todo{Discuss Fig.~\ref{fig:marginal_profit}: highlight \texttt{cnn\_log\_mel}'s massive $+14.46$~pp $\mathrm{MAcc}$ profit (critical for abnormal sensitivity), \texttt{ssm\_raw}'s $+3.69$~pp accuracy profit from raw temporal cues despite having only 9.65k parameters, and the smaller but positive gains from \texttt{cnn\_mfcc} ($+2.00$~pp) and \texttt{cnn\_mel} ($+0.92$~pp).}
+
+\begin{figure}[htbp]
+\centering
+\includeplot{fig_06_router_weights_per_subset.png}
+\caption{Mean learned gated router weights assigned to each modality across clinical subsets \texttt{training-a} through \texttt{training-f} and \texttt{ALL}.}
+\label{fig:router_weights}
+\end{figure}
+
+\todo{Discuss Fig.~\ref{fig:router_weights}: show how the router spontaneously learns domain-adaptive specialization without ever receiving subset IDs---assigning $79.8\%$ weight to \texttt{ssm\_raw} on \texttt{training-b}, $67.8\%$ to \texttt{cnn\_mfcc} on \texttt{training-e}, $63.0\%$--$72.0\%$ to \texttt{cnn\_log\_mel} on \texttt{training-a}/\texttt{c}, and blending \texttt{ssm\_raw} + \texttt{cnn\_log\_mel} on \texttt{training-d}/\texttt{f}.}
+
+\begin{figure}[htbp]
+\centering
+\includeplot{fig_07_modality_per_subset_acc.png}
+\caption{Per-subset validation accuracy of each internal modality evaluated alone versus the full gated hybrid.}
+\label{fig:modality_subset}
+\end{figure}
+
+\todo{Discuss Fig.~\ref{fig:modality_subset}: point out concrete complementarity examples across datasets---e.g., on \texttt{training-b}, \texttt{cnn\_log\_mel} collapses to $37.8\%$ while \texttt{ssm\_raw} reaches $80.6\%$ (and the router trusts \texttt{ssm\_raw} at $79.8\%$); on \texttt{training-a} and \texttt{training-f}, the full hybrid ($85.4\%$ and $95.7\%$) beats every single constituent branch by $+8$ to $+11$~pp.}
+
+\subsection{Comparison with PhysioNet/CinC 2016 and Recent Literature}
+\todo{Position our compact 80k-parameter gated hybrid in Table~\ref{tab:sota_comparison} against both the 2016 PhysioNet/CinC Challenge benchmarks \cite{clifford2016} and more recent deep learning studies \cite{deperlioglu2020, review_pcg, si2021}. Explicitly discuss evaluation protocol differences (recording-disjoint splits vs. segment-level random splits in studies reporting $>99\%$ accuracy).}
+
+\begin{table*}[htbp]
+\caption{Comparison Against PhysioNet/CinC 2016 Challenge Benchmarks and Recent Literature}
+\label{tab:sota_comparison}
+\centering
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrrrl@{}}
+\toprule
+\textbf{Method / Reference} & \textbf{Year} & \textbf{Params} & \textbf{Se (\%)} & \textbf{Sp (\%)} & \textbf{MAcc / Acc (\%)} & \textbf{Evaluation Protocol} \\
+\midrule
+Challenge Baseline \cite{clifford2016}        & 2016 & --      & 66.0  & 77.0  & 71.5 / --    & Official hidden test \\
+Potes et al. (1st Place) \cite{clifford2016}  & 2016 & --      & 94.2  & 77.8  & 86.0 / --    & Official hidden test \\
+Rubin et al. (Top Sp) \cite{clifford2016}     & 2016 & --      & --    & 95.2  & --           & Official hidden test \\
+Deperlioglu et al. (AEN) \cite{deperlioglu2020} & 2020 & --    & 99.65 & 99.13 & 99.39 / 99.80 & Segmented split$^{\mathrm{a}}$ \\
+PCG Review Benchmarks \cite{review_pcg}       & 2024 & varies  & $\le$99.7 & $\le$99.1 & 86.0--99.4 & Mixed protocols \\
+\midrule
+Team Branch 1: Light 2D-CNN                   & 2026 & 1,282   & 88.00 & 86.50 & 87.30 / 86.80 & Recording-disjoint \\
+Team Branch 2: Linformer / 1D-CNN             & 2026 & 66,865  & 91.00 & 92.20 & 91.60 / --    & Recording-disjoint \\
+\textbf{Ours: \texttt{ssm\_all\_3} (Optuna)}  & \textbf{2026} & \textbf{80,032} & \textbf{85.16} & \textbf{97.13} & \textbf{91.14 / 94.77} & \textbf{Recording-disjoint} \\
+\textbf{Ours: \texttt{FINAL\_ssm\_all\_3} (1000 ep.)} & \textbf{2026} & \textbf{80,032} & \todo{final} & \todo{final} & \todo{final} & \textbf{Recording-disjoint} \\
+\bottomrule
+\multicolumn{7}{l}{$^{\mathrm{a}}$Studies reporting $>99\%$ often split overlapping cardiac cycles from the same recording across train and test.}
+\end{tabular}%
+}
+\end{table*}
+
+\subsection{Limitations and Lessons Learned}
+\todo{Summarize honest engineering lessons: remaining variance on tiny subsets (\texttt{training-d}, $N_{\text{tr}}=44$, $N_{\text{val}}=11$), accuracy-vs-loss calibration trade-offs when monitoring validation accuracy, and future work (5-fold cross-validation, int8 quantization/pruning for embedded digital stethoscopes).}
+
+% ==============================================================================
+% SECTION VII: CONCLUSION
+% ==============================================================================
+\section{Conclusion}
+\todo{Synthesize the full progression from underfitting raw SSMs ($88.92$--$90.46\%$) and naive bagging ($87.85\%$) to our compact 80k-parameter \texttt{MultiBranchGatedHybridClassifier} reaching $94.77\%$ validation accuracy ($91.14\%$ MAcc, $1.19$~ms/recording) on the Pareto frontier of accuracy, model size, and inference speed.}
+
+% ==============================================================================
+% REFERENCES (Mapped from ../Articles)
+% ==============================================================================
 \begin{thebibliography}{00}
-\bibitem{b1} G. Eason, B. Noble, and I. N. Sneddon, ``On certain integrals of Lipschitz-Hankel type involving products of Bessel functions,'' Phil. Trans. Roy. Soc. London, vol. A247, pp. 529--551, April 1955.
-\bibitem{b2} J. Clerk Maxwell, A Treatise on Electricity and Magnetism, 3rd ed., vol. 2. Oxford: Clarendon, 1892, pp.68--73.
-\bibitem{b3} I. S. Jacobs and C. P. Bean, ``Fine particles, thin films and exchange anisotropy,'' in Magnetism, vol. III, G. T. Rado and H. Suhl, Eds. New York: Academic, 1963, pp. 271--350.
-\bibitem{b4} K. Elissa, ``Title of paper if known,'' unpublished.
-\bibitem{b5} R. Nicole, ``Title of paper with only first word capitalized,'' J. Name Stand. Abbrev., in press.
-\bibitem{b6} Y. Yorozu, M. Hirano, K. Oka, and Y. Tagawa, ``Electron spectroscopy studies on magneto-optical media and plastic substrate interface,'' IEEE Transl. J. Magn. Japan, vol. 2, pp. 740--741, August 1987 [Digests 9th Annual Conf. Magnetics Japan, p. 301, 1982].
-\bibitem{b7} M. Young, The Technical Writer's Handbook. Mill Valley, CA: University Science, 1989.
+
+\bibitem{clifford2016}
+G.~D. Clifford, C.~Liu, B.~Moody, D.~Springer, I.~Silva, Q.~Li, and R.~G. Mark, ``Classification of normal/abnormal heart sound recordings: The PhysioNet/Computing in Cardiology Challenge 2016,'' in \emph{Proc. Computing in Cardiology (CinC)}, Vancouver, BC, Canada, 2016, pp. 609--612.
+
+\bibitem{review_pcg}
+``Review of phonocardiogram signal analysis: Insights from the PhysioNet/CinC Challenge 2016 database,'' \emph{Project Literature Archive}, 2024.
+
+\bibitem{deperlioglu2020}
+O.~Deperlioglu, U.~Kose, D.~Gupta, A.~Khanna, and A.~K. Sangaiah, ``Diagnosis of heart diseases by a secure Internet of Health Things system based on autoencoder deep neural network,'' \emph{Computer Communications}, vol. 162, pp. 31--50, 2020.
+
+\bibitem{gu2022s4}
+A.~Gu, K.~Goel, and C.~R\'e, ``Efficiently modeling long sequences with structured state spaces,'' in \emph{Proc. Int. Conf. Learning Representations (ICLR)}, 2022, arXiv:2111.00396.
+
+\bibitem{gu2022s4d}
+A.~Gu, A.~Gupta, K.~Goel, and C.~R\'e, ``On the parameterization and initialization of diagonal state space models,'' in \emph{Advances in Neural Information Processing Systems (NeurIPS)}, vol. 35, 2022, arXiv:2206.11893.
+
+\bibitem{gu2024mamba}
+A.~Gu and T.~Dao, ``Mamba: Linear-time sequence modeling with selective state spaces,'' \emph{arXiv preprint arXiv:2312.00752}, 2024.
+
+\bibitem{hsu_gated_mlp}
+B.~Hsu, ``A gated MLP is a mixture of rank-1 experts,'' \emph{Technical Report}, 2025.
+
+\bibitem{zhao_transformer}
+J.~Zhao, ``A survey of transformer networks for time series forecasting,'' \emph{Technical Survey}, 2024.
+
+\bibitem{audio_survey}
+``A survey of audio classification using deep learning,'' \emph{Project Literature Archive}, 2023.
+
+\bibitem{si2021}
+S.~Si, J.~Wang, H.~Sun, J.~Wu, C.~Zhang, X.~Qu, N.~Cheng, L.~Chen, and J.~Xiao, ``Variational information bottleneck for effective low-resource audio classification,'' in \emph{Proc. Interspeech}, 2021, pp. 421--425.
+
+\bibitem{ssm_speech}
+``A neural state-space model approach to efficient speech separation,'' in \emph{Proc. Interspeech}, 2023.
+
+\bibitem{alex2025}
+T.~Alex, S.~Ahmed, A.~Mustafa, M.~Awais, and P.~J.~B. Jackson, ``SSLAM: Enhancing self-supervised models with audio mixtures for polyphonic soundscapes,'' \emph{arXiv preprint arXiv:2506.12222}, 2025.
+
+\bibitem{mccarthy2025}
+R.~A. McCarthy, Y.~Zhang, S.~A. Verburg, W.~F. Jenkins, and P.~Gerstoft, ``Machine learning in acoustics: A review and open-source repository,'' \emph{arXiv preprint arXiv:2507.04419}, 2025.
+
+\bibitem{bourdois_ssm}
+L.~Bourdois, ``Get on the SSM train,'' Hugging Face Blog, \url{https://huggingface.co/blog/lbourdois/get-on-the-ssm-train}.
+
 \end{thebibliography}
-\vspace{12pt}
-\color{red}
-IEEE conference templates contain guidance text for composing and formatting conference papers. Please ensure that all template text is removed from your conference paper prior to submission to the conference. Failure to remove the template text from your paper may result in your paper not being published.
 
 \end{document}

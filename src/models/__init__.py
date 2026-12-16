@@ -15,15 +15,33 @@ from .HybridAudioModels import (
     LogMelBiComplexSSMClassifier,
     Spectrogram2DCNNClassifier,
 )
+from .SimpleHybridClassifier import (
+    MinimalRealSSM,
+    Selectable2DTransform,
+    Simple2DCNNClassifier,
+    SimpleGatedHybridClassifier,
+    SimpleSSMClassifier,
+)
+from .MultiBranchHybridClassifier import (
+    COMBO_BRANCHES,
+    MultiBranchGatedHybridClassifier,
+)
 
 __all__ = [
     "AudioSSMClassifier",
     "BaggedAudioSSMClassifier",
     "BiS4DComplexLayer",
+    "COMBO_BRANCHES",
     "HybridMetaEnsemble",
     "LogMelBiComplexSSMClassifier",
+    "MinimalRealSSM",
+    "MultiBranchGatedHybridClassifier",
     "S4DRealLayer",
     "SSMBlock",
+    "Selectable2DTransform",
+    "Simple2DCNNClassifier",
+    "SimpleGatedHybridClassifier",
+    "SimpleSSMClassifier",
     "Spectrogram2DCNNClassifier",
     "StackedAudioSSMClassifier",
 ]

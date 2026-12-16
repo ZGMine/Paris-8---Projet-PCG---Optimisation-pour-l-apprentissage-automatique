@@ -48,10 +48,16 @@ def train_model(
     patience=5,
     min_delta=0.0,
     trial=None,
+    monitor="loss",
+    verbose=True,
 ):
+    if monitor not in ("loss", "accuracy"):
+        raise ValueError(f"Unsupported monitor='{monitor}'. Expected 'loss' or 'accuracy'.")
+
     if device is None:
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print(f"Training on device: {device}")
+    if verbose:
+        print(f"Training on device: {device} (monitor={monitor})")
 
     model = model.to(device)
 
@@ -121,17 +127,22 @@ def train_model(
 
     def save_best_checkpoint(engine):
         monitored_loss = engine.state.metrics["loss"]
-        metric_name = "val_loss" if evaluator is not None else "train_loss"
+        monitored_acc = engine.state.metrics["accuracy"]
+        prefix = "val" if evaluator is not None else "train"
 
-        if monitored_loss < best_state["loss"] - min_delta:
+        if monitor == "accuracy":
+            improved = (monitored_acc > best_state["val_acc"] + min_delta) or (
+                abs(monitored_acc - best_state["val_acc"]) <= 1e-12
+                and monitored_loss < best_state["loss"]
+            )
+        else:
+            improved = monitored_loss < best_state["loss"] - min_delta
+
+        if improved:
             best_state["loss"] = monitored_loss
             best_state["train_loss"] = trainer.state.metrics["loss"]
             best_state["train_acc"] = trainer.state.metrics["accuracy"]
-            best_state["val_acc"] = (
-                engine.state.metrics["accuracy"]
-                if evaluator is not None
-                else trainer.state.metrics["accuracy"]
-            )
+            best_state["val_acc"] = monitored_acc
             best_state["epoch"] = trainer.state.epoch
             best_state["state_dict"] = copy.deepcopy(model.state_dict())
 
@@ -143,10 +154,19 @@ def train_model(
                         "model_state_dict": best_state["state_dict"],
                         "optimizer_state_dict": optimizer.state_dict(),
                         "best_loss": monitored_loss,
+                        "best_val_acc": monitored_acc,
+                        "monitor": monitor,
                     },
                     checkpoint_path,
                 )
-                print(f"  -> Checkpoint saved to '{checkpoint_path}' ({metric_name}: {monitored_loss:.4f})")
+                if verbose:
+                    if monitor == "accuracy":
+                        print(
+                            f"  -> Checkpoint saved to '{checkpoint_path}' "
+                            f"({prefix}_acc: {monitored_acc * 100:.2f}%, {prefix}_loss: {monitored_loss:.4f})"
+                        )
+                    else:
+                        print(f"  -> Checkpoint saved to '{checkpoint_path}' ({prefix}_loss: {monitored_loss:.4f})")
 
     # --- Epoch Logging & Validation Trigger ---
     if evaluator is not None:
@@ -165,11 +185,12 @@ def train_model(
             history["train_acc"].append(train_acc)
             history["val_loss"].append(val_loss)
             history["val_acc"].append(val_acc)
-            print(
-                f"Epoch [{epoch:02d}/{num_epochs:02d}] "
-                f"Train Loss: {train_loss:.4f} | Train Acc: {train_acc * 100:.2f}% | "
-                f"Val Loss: {val_loss:.4f} | Val Acc: {val_acc * 100:.2f}%"
-            )
+            if verbose:
+                print(
+                    f"Epoch [{epoch:02d}/{num_epochs:02d}] "
+                    f"Train Loss: {train_loss:.4f} | Train Acc: {train_acc * 100:.2f}% | "
+                    f"Val Loss: {val_loss:.4f} | Val Acc: {val_acc * 100:.2f}%"
+                )
     else:
         @trainer.on(Events.EPOCH_COMPLETED)
         def log_training_results(engine):
@@ -178,13 +199,16 @@ def train_model(
             train_acc = engine.state.metrics["accuracy"]
             history["train_loss"].append(train_loss)
             history["train_acc"].append(train_acc)
-            print(
-                f"Epoch [{epoch:02d}/{num_epochs:02d}] "
-                f"Train Loss: {train_loss:.4f} | Train Acc: {train_acc * 100:.2f}%"
-            )
+            if verbose:
+                print(
+                    f"Epoch [{epoch:02d}/{num_epochs:02d}] "
+                    f"Train Loss: {train_loss:.4f} | Train Acc: {train_acc * 100:.2f}%"
+                )
 
     # --- Official PyTorch-Ignite EarlyStopping ---
     def score_function(engine):
+        if monitor == "accuracy":
+            return engine.state.metrics["accuracy"]
         return -engine.state.metrics["loss"]
 
     monitor_engine = evaluator if evaluator is not None else trainer
@@ -196,8 +220,12 @@ def train_model(
         import optuna
 
         def report_to_optuna(engine):
-            monitored_loss = engine.state.metrics["loss"]
-            trial.report(monitored_loss, step=trainer.state.epoch)
+            monitored_val = (
+                engine.state.metrics["accuracy"]
+                if monitor == "accuracy"
+                else engine.state.metrics["loss"]
+            )
+            trial.report(monitored_val, step=trainer.state.epoch)
             if trial.should_prune():
                 raise optuna.TrialPruned()
 
@@ -214,10 +242,11 @@ def train_model(
 
         @trainer.on(Events.TERMINATE)
         def on_terminate(engine):
-            print(
-                f"Early stopping triggered at epoch {engine.state.epoch:02d} "
-                f"(no improvement for {patience} epochs)."
-            )
+            if verbose:
+                print(
+                    f"Early stopping triggered at epoch {engine.state.epoch:02d} "
+                    f"(no improvement for {patience} epochs)."
+                )
 
     trainer.run(train_loader, max_epochs=num_epochs)
 

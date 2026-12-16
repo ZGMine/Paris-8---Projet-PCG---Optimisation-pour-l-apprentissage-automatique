@@ -80,7 +80,7 @@ Phonocardiogram, heart sound classification, state space models, convolutional n
 \section{Dataset Analysis and Experimental Protocol}
 
 \subsection{PhysioNet/CinC 2016 Database}
-\todo{Describe the six clinical subsets listed in Table~\ref{tab:dataset_stats}, sampling rate (2,000~Hz), recording-length variance, class skew, and the 16$\times$ amplitude standard deviation shift between recording devices (\texttt{training-a} vs. \texttt{training-e}).}
+\todo{Describe the six clinical subsets listed in Table~\ref{tab:dataset_stats} from the PhysioNet/CinC Challenge 2016 repository \cite{clifford2016, physionet2016_url}, sampling rate (2,000~Hz), recording-length variance, class skew, and the 16$\times$ amplitude standard deviation shift between recording devices (\texttt{training-a} vs. \texttt{training-e}).}
 
 \begin{table}[htbp]
 \caption{PhysioNet/CinC 2016 Dataset Breakdown by Clinical Subset}
@@ -268,7 +268,7 @@ y = \mathcal{F}^{-1}\!\left(\mathcal{F}(x) \odot \mathcal{F}(K)\right)_{1:L} + D
 \todo{Explain how the causal FFT convolution achieves $O(L \log L)$ complexity over variable-length recordings and preserves exact zero-padding invariance when paired with masked dual pooling.}
 
 \subsection{2D Spectral Branches: Padding-Masked Multi-Transform Frontends}
-\todo{Detail the three time-frequency representations (\texttt{mfcc}, \texttt{log\_mel}, \texttt{mel}) computed internally from raw waveforms without altering dataset loaders. Explain valid-length inference $L_{\text{valid}}$ from zero-padded batches, last-frame replication prior to $\Delta / \Delta^2$ computation (preventing silence-cliff artifacts), and masked per-recording standardization in \eqref{eq:masked_norm}:}
+\todo{Detail the three time-frequency representations (\texttt{mfcc}, \texttt{log\_mel}, \texttt{mel}) implemented via TorchAudio \cite{yang2021torchaudio, hwang2023torchaudio} and computed internally from raw waveforms without altering dataset loaders. Explain valid-length inference $L_{\text{valid}}$ from zero-padded batches, last-frame replication prior to $\Delta / \Delta^2$ computation (preventing silence-cliff artifacts), and masked per-recording standardization in \eqref{eq:masked_norm}:}
 \begin{equation}
 \hat{S}_{c,f,t} = \gamma_c \frac{S_{c,f,t} - \mu_c^{\text{mask}}}{\sqrt{(\sigma_c^{\text{mask}})^2 + \epsilon}} \cdot M_t + \beta_c M_t,
 \label{eq:masked_norm}
@@ -426,6 +426,15 @@ Horizon / Patience    & 45 epochs / 12 & 1,000 epochs / 50 \\
 
 \todo{Discuss Fig.~\ref{fig:modality_subset}: point out concrete complementarity examples across datasets---e.g., on \texttt{training-b}, \texttt{cnn\_log\_mel} collapses to $37.8\%$ while \texttt{ssm\_raw} reaches $80.6\%$ (and the router trusts \texttt{ssm\_raw} at $79.8\%$); on \texttt{training-a} and \texttt{training-f}, the full hybrid ($85.4\%$ and $95.7\%$) beats every single constituent branch by $+8$ to $+11$~pp.}
 
+\paragraph*{Why Mean Router Trust and Standalone Accuracy Can Diverge (Case Study on \texttt{training-d})}
+Comparing Fig.~\ref{fig:router_weights} and Fig.~\ref{fig:modality_subset} reveals an apparent paradox on \texttt{training-d}: \texttt{cnn\_log\_mel} receives a higher mean router weight ($0.248$) than \texttt{cnn\_mfcc} ($0.151$), even though \texttt{only\_cnn\_log\_mel} attains lower standalone accuracy ($36.36\%$) than \texttt{only\_cnn\_mfcc} ($72.73\%$). Per-sample inspection of all $N_{\text{val}} = 11$ validation recordings in \texttt{training-d} reveals three complementary mechanisms behind this behavior:
+\begin{enumerate}
+    \item \textbf{Small-Sample Mean Skew ($N_{\text{val}} = 11$):} On 8 of the 11 recordings in \texttt{training-d}, the router assigns \texttt{cnn\_log\_mel} a very small weight ($0.001$--$0.158$), strictly below \texttt{cnn\_mfcc} ($0.028$--$0.332$) on most clips. However, two recordings receive sharp routing spikes of $0.938$ and $0.946$ (plus $0.389$ on a third), which pull the 11-sample arithmetic mean up to $0.248$ above \texttt{cnn\_mfcc}'s steadier $0.151$.
+    \item \textbf{End-to-End Role Specialization (Conditional Routing $\neq$ Solo Accuracy):} Because all four branches are trained jointly with low modality dropout ($p_{\text{mod}} = 0.070$), \texttt{cnn\_log\_mel} specializes into a high-sensitivity abnormality detector (evidenced by its $+14.46$~pp $\mathrm{MAcc}$ profit in Table~\ref{tab:modality_profit} and $88.45\%$ solo $\mathrm{MAcc}$). On \texttt{training-d} (8 normal, 3 abnormal validation clips), \texttt{only\_cnn\_log\_mel} predicts abnormal on 8 of 11 recordings, achieving high abnormal recall while over-firing on normal clips when evaluated in isolation. Inside the full hybrid, the router actively suppresses \texttt{cnn\_log\_mel} to $0.001$--$0.009$ on clear normal recordings (allowing \texttt{FULL\_HYBRID} to predict normal correctly) and activates it up to $0.946$ when abnormal spectral signatures appear.
+    \item \textbf{Cross-Modal Refinement Residual ($+0.5\,\text{refine}$):} Per \eqref{eq:router_h}--\eqref{eq:router_out}, \texttt{router\_fc} receives the full 352-dimensional concatenated embeddings $[\mathbf{f}_1 \oplus \dots \oplus \mathbf{f}_4]$ alongside all branch logits $[\mathbf{z}_1 \oplus \dots \oplus \mathbf{z}_4]$. Consequently, \texttt{cnn\_mfcc}'s strong negative margins ($-3.38$ to $-5.38$ on normal \texttt{training-d} recordings) still steer the fused logits through the refinement head even when its scalar softmax gate $g_{\text{mfcc}}(x)$ is modest.
+\end{enumerate}
+In summary, mean gate weights reflect \emph{conditional per-sample routing} rather than a global standalone accuracy ranking---particularly on tiny subsets where a specialized branch serves as a selective abnormality alarm.
+
 \subsection{Comparison with PhysioNet/CinC 2016 and Recent Literature}
 \todo{Position our compact 80k-parameter gated hybrid in Table~\ref{tab:sota_comparison} against both the 2016 PhysioNet/CinC Challenge benchmarks \cite{clifford2016} and more recent deep learning studies \cite{deperlioglu2020, review_pcg, si2021}. Explicitly discuss evaluation protocol differences (recording-disjoint splits vs. segment-level random splits in studies reporting $>99\%$ accuracy).}
 
@@ -472,6 +481,15 @@ Team Branch 2: Linformer / 1D-CNN             & 2026 & 66,865  & 91.00 & 92.20 &
 \bibitem{clifford2016}
 G.~D. Clifford, C.~Liu, B.~Moody, D.~Springer, I.~Silva, Q.~Li, and R.~G. Mark, ``Classification of normal/abnormal heart sound recordings: The PhysioNet/Computing in Cardiology Challenge 2016,'' in \emph{Proc. Computing in Cardiology (CinC)}, Vancouver, BC, Canada, 2016, pp. 609--612.
 
+\bibitem{physionet2016_url}
+G.~D. Clifford \emph{et al.}, ``Classification of heart sound recordings: The PhysioNet/Computing in Cardiology Challenge 2016 (version 1.0.0),'' PhysioNet, 2016. [Online]. Available: \url{https://physionet.org/content/challenge-2016/1.0.0/}
+
+\bibitem{yang2021torchaudio}
+Y.-Y. Yang \emph{et al.}, ``TorchAudio: Building blocks for audio and speech processing,'' \emph{arXiv preprint arXiv:2110.15018}, 2021.
+
+\bibitem{hwang2023torchaudio}
+J.~Hwang \emph{et al.}, ``TorchAudio 2.1: Advancing speech recognition, self-supervised learning, and audio processing components for PyTorch,'' \emph{arXiv preprint arXiv:2310.17864}, 2023.
+
 \bibitem{review_pcg}
 ``Review of phonocardiogram signal analysis: Insights from the PhysioNet/CinC Challenge 2016 database,'' \emph{Project Literature Archive}, 2024.
 
@@ -494,7 +512,7 @@ B.~Hsu, ``A gated MLP is a mixture of rank-1 experts,'' \emph{Technical Report},
 J.~Zhao, ``A survey of transformer networks for time series forecasting,'' \emph{Technical Survey}, 2024.
 
 \bibitem{audio_survey}
-``A survey of audio classification using deep learning,'' \emph{Project Literature Archive}, 2023.
+K.~Zaman, M.~Sah, C.~Direkoglu, and M.~Unoki, ``A survey of audio classification using deep learning,'' \emph{IEEE Access}, vol. 11, pp. 106620--106649, Jan. 2023, doi: 10.1109/ACCESS.2023.3318015.
 
 \bibitem{si2021}
 S.~Si, J.~Wang, H.~Sun, J.~Wu, C.~Zhang, X.~Qu, N.~Cheng, L.~Chen, and J.~Xiao, ``Variational information bottleneck for effective low-resource audio classification,'' in \emph{Proc. Interspeech}, 2021, pp. 421--425.

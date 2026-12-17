@@ -3,6 +3,8 @@
 
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithm}
+\usepackage{algorithmic}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{multirow}
@@ -435,6 +437,39 @@ Comparing Fig.~\ref{fig:router_weights} and Fig.~\ref{fig:modality_subset} revea
 \end{enumerate}
 In summary, mean gate weights reflect \emph{conditional per-sample routing} rather than a global standalone accuracy ranking---particularly on tiny subsets where a specialized branch serves as a selective abnormality alarm.
 
+\subsection{Robustness Across Dataset Split Protocols}
+\todo{Explain why we evaluate the winning Optuna configuration across six stratified, recording-disjoint split protocols (Table~\ref{tab:multi_split}): because published PhysioNet/CinC 2016 studies vary widely between 2-way (80/20, 70/30) and 3-way (70/15/15, 80/10/10, 90/5/5, 60/20/20) partitions, reporting Train, Dev/Val, and held-out Test Accuracy and $\mathrm{MAcc}$ across all six protocols ensures transparent, apples-to-apples benchmarking.}
+
+\begin{table*}[htbp]
+\caption{Train, Dev/Val, and Held-Out Test Performance of the Winning Configuration Across Six Split Protocols}
+\label{tab:multi_split}
+\centering
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+\textbf{Split Protocol} & \textbf{$N_{\text{tr}}$} & \textbf{$N_{\text{dev}}$} & \textbf{$N_{\text{te}}$} & \textbf{Train Acc (\%)} & \textbf{Train MAcc (\%)} & \textbf{Dev Acc (\%)} & \textbf{Dev MAcc (\%)} & \textbf{Test Acc (\%)} & \textbf{Test MAcc (\%)} \\
+\midrule
+\texttt{80/20} (Train/Val)       & 2592 & 648 & --  & \todo{split} & \todo{split} & \todo{split} & \todo{split} & -- & -- \\
+\texttt{70/30} (Train/Val)       & 2268 & 972 & --  & \todo{split} & \todo{split} & \todo{split} & \todo{split} & -- & -- \\
+\texttt{70/15/15} (Tr/Dev/Test)  & 2268 & 486 & 486 & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} \\
+\texttt{80/10/10} (Tr/Dev/Test)  & 2592 & 324 & 324 & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} \\
+\texttt{90/5/5} (Tr/Dev/Test)    & 2916 & 162 & 162 & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} \\
+\texttt{60/20/20} (Tr/Dev/Test)  & 1944 & 648 & 648 & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{figure}[htbp]
+\centering
+\includeplot{fig_08_splits_comparison.png}
+\caption{Train, Dev/Val, and held-out Test Accuracy and $\mathrm{MAcc}$ of the best Optuna configuration across six recording-disjoint dataset split protocols.}
+\label{fig:splits_comparison}
+\end{figure}
+
+\todo{Discuss Fig.~\ref{fig:splits_comparison}: compare the Train-to-Dev and Dev-to-Test generalization gaps across all six protocols, highlight the best observed Dev/Val and held-out Test split results, and discuss how training set size ($1,944$ to $2,916$ recordings) affects both Accuracy and $\mathrm{MAcc}$ stability.}
+
 \subsection{Comparison with PhysioNet/CinC 2016 and Recent Literature}
 \todo{Position our compact 80k-parameter gated hybrid in Table~\ref{tab:sota_comparison} against both the 2016 PhysioNet/CinC Challenge benchmarks \cite{clifford2016} and more recent deep learning studies \cite{deperlioglu2020, review_pcg, si2021}. Explicitly discuss evaluation protocol differences (recording-disjoint splits vs. segment-level random splits in studies reporting $>99\%$ accuracy).}
 
@@ -472,6 +507,67 @@ Team Branch 2: Linformer / 1D-CNN             & 2026 & 66,865  & 91.00 & 92.20 &
 % ==============================================================================
 \section{Conclusion}
 \todo{Synthesize the full progression from underfitting raw SSMs ($88.92$--$90.46\%$) and naive bagging ($87.85\%$) to our compact 80k-parameter \texttt{MultiBranchGatedHybridClassifier} reaching $94.77\%$ validation accuracy ($91.14\%$ MAcc, $1.19$~ms/recording) on the Pareto frontier of accuracy, model size, and inference speed.}
+
+% ==============================================================================
+% APPENDICES (ANNEXES: PSEUDOCODE & SUPPLEMENTARY DETAILS)
+% ==============================================================================
+\appendices
+
+\section{Forward Pass and Gated Routing Pseudocode}
+\todo{Reference Algorithm~\ref{alg:gated_hybrid} as a concise, self-contained specification of our multi-branch forward pass, padding-invariant masking, and training-time modality dropout. Extend or add a second algorithm block here if you wish to document the parallel Optuna search or Leave-One-Modality-Out ablation routine.}
+
+\begin{algorithm}[htbp]
+\caption{Forward Pass of \texttt{MultiBranchGatedHybridClassifier}}
+\label{alg:gated_hybrid}
+\begin{algorithmic}[1]
+\REQUIRE Zero-padded raw waveform batch $\mathbf{x} \in \mathbb{R}^{B \times 1 \times L_{\text{raw}}}$, active branch set $\mathcal{B} = \{b_1, \dots, b_K\}$, modality dropout rate $p_{\text{mod}}$.
+\ENSURE Fused class logits $\mathbf{z} \in \mathbb{R}^{B \times 2}$ and router weights $\mathbf{g} \in \Delta^{K-1}$.
+\STATE Infer valid unpadded sample lengths $L_{\text{valid}} \leftarrow \text{InferRawLengths}(\mathbf{x})$.
+\FOR{each branch $b_k \in \mathcal{B}$}
+    \IF{$b_k = \texttt{ssm\_raw}$}
+        \STATE $\mathbf{h}_k \leftarrow \text{Conv1dStem}(\mathbf{x})$ \COMMENT{$32\times$ temporal downsample}
+        \STATE $\mathbf{h}_k \leftarrow \mathbf{h}_k + \text{Linear}(\text{GELU}(\text{FFTConv}(\text{LN}(\mathbf{h}_k), K_{\text{SSM}})))$
+        \STATE $\mathbf{f}_k \leftarrow \text{LN}(\text{MaskedMean}(\mathbf{h}_k, L_{\text{valid}}) \oplus \text{MaskedMax}(\mathbf{h}_k, L_{\text{valid}}))$
+    \ELSE
+        \STATE $(\mathbf{S}_k, \mathbf{M}_k) \leftarrow \text{Selectable2DTransform}_{b_k}(\mathbf{x}, L_{\text{valid}})$ \COMMENT{MFCC / Log-Mel / Mel + $\Delta, \Delta^2$}
+        \STATE $\mathbf{h}_k \leftarrow \text{FreqAvg}(\text{Conv2dBlocks}_3(\mathbf{S}_k))$
+        \STATE $\mathbf{f}_k \leftarrow \text{LN}(\text{MaskedMean}(\mathbf{h}_k, \mathbf{M}_k) \oplus \text{MaskedMax}(\mathbf{h}_k, \mathbf{M}_k))$
+    \ENDIF
+    \STATE $\mathbf{z}_k \leftarrow \text{ClassifierHead}_k(\text{Dropout}(\mathbf{f}_k))$
+\ENDFOR
+\STATE $\mathbf{u} \leftarrow \text{Dropout}(\text{GELU}(W_r[\mathbf{f}_1 \oplus \dots \oplus \mathbf{f}_K \oplus \mathbf{z}_1 \oplus \dots \oplus \mathbf{z}_K] + \mathbf{b}_r))$
+\STATE $\mathbf{g} \leftarrow \text{softmax}(W_g \mathbf{u} + \mathbf{b}_g)$
+\STATE $\mathbf{z}_{\text{fused}} \leftarrow \sum_{k=1}^{K} g_k \mathbf{z}_k + 0.5\,(W_{\text{ref}}\mathbf{u} + \mathbf{b}_{\text{ref}})$
+\IF{training \AND $K > 1$ \AND $p_{\text{mod}} > 0$}
+    \STATE For each sample $i$ with probability $p_{\text{mod}}$, replace $\mathbf{z}_{\text{fused}}[i]$ with $\mathbf{z}_{k^*}[i]$ for $k^* \sim \mathcal{U}\{1,\dots,K\}$.
+\ENDIF
+\RETURN $\mathbf{z}_{\text{fused}}, \mathbf{g}$
+\end{algorithmic}
+\end{algorithm}
+
+\section{Reproducibility, Software Environment, and Extended Ablation Space}
+\todo{Use this appendix to document exact software/hardware settings (Table~\ref{tab:repro_env}), checkpoint self-description (\texttt{model\_config} saved alongside \texttt{model\_state\_dict}), and the full 14-combination search space (7 SSM+CNN vs. 7 CNN-only without SSM) once the extended Optuna run completes.}
+
+\begin{table}[htbp]
+\caption{Software, Hardware, and Reproducibility Summary}
+\label{tab:repro_env}
+\centering
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Component} & \textbf{Specification} \\
+\midrule
+Framework / Audio  & PyTorch 2.15, TorchAudio 2.11, PyTorch-Ignite \\
+HPO & Optuna TPE (parallel workers, \texttt{n\_jobs=2}) \\
+Precision & CUDA AMP FP16 (FP32 forced for STFT \& FFT) \\
+Seeding & \texttt{SPLIT\_SEED = 42}, per-loader \texttt{torch.Generator} \\
+Checkpointing & Self-contained \texttt{.pt} (\texttt{model\_config} + weights) \\
+Combo Search Space & 14 configs (7 SSM+CNN + 7 CNN-only) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
 
 % ==============================================================================
 % REFERENCES (Mapped from ../Articles)

@@ -4,8 +4,11 @@ import torch.nn as nn
 from .SimpleHybridClassifier import Simple2DCNNClassifier, SimpleSSMClassifier
 
 
-# The 7 modality combinations requested (Simple SSM + all non-empty subsets of MFCC, Log-Mel, Mel)
+# All 14 modality combinations:
+#   - 7 hybrid combinations: Simple SSM + all non-empty subsets of {MFCC, Log-Mel, Mel}
+#   - 7 CNN-only combinations (without SSM): all non-empty subsets of {MFCC, Log-Mel, Mel}
 COMBO_BRANCHES: dict[str, list[str]] = {
+    # --- With Simple SSM (7 combinations) ---
     "ssm_mfcc": ["ssm_raw", "cnn_mfcc"],
     "ssm_log_mel": ["ssm_raw", "cnn_log_mel"],
     "ssm_mel": ["ssm_raw", "cnn_mel"],
@@ -13,6 +16,14 @@ COMBO_BRANCHES: dict[str, list[str]] = {
     "ssm_mfcc_mel": ["ssm_raw", "cnn_mfcc", "cnn_mel"],
     "ssm_log_mel_mel": ["ssm_raw", "cnn_log_mel", "cnn_mel"],
     "ssm_all_3": ["ssm_raw", "cnn_mfcc", "cnn_log_mel", "cnn_mel"],
+    # --- CNN-only without SSM (7 combinations) ---
+    "cnn_mfcc": ["cnn_mfcc"],
+    "cnn_log_mel": ["cnn_log_mel"],
+    "cnn_mel": ["cnn_mel"],
+    "cnn_mfcc_log_mel": ["cnn_mfcc", "cnn_log_mel"],
+    "cnn_mfcc_mel": ["cnn_mfcc", "cnn_mel"],
+    "cnn_log_mel_mel": ["cnn_log_mel", "cnn_mel"],
+    "cnn_all_3": ["cnn_mfcc", "cnn_log_mel", "cnn_mel"],
 }
 
 

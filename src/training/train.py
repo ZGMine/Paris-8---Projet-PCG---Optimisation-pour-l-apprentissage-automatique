@@ -5,7 +5,33 @@ import torch
 import torch.nn as nn
 from ignite.engine import Engine, Events
 from ignite.handlers import EarlyStopping
-from ignite.metrics import Accuracy, Loss
+from ignite.metrics import Accuracy, Loss, Metric
+
+
+class BinaryMAccMetric(Metric):
+    """Computes official PhysioNet MAcc = 0.5 * (Sensitivity + Specificity) for binary logits."""
+    def reset(self):
+        self._tp = 0
+        self._tn = 0
+        self._fp = 0
+        self._fn = 0
+
+    def update(self, output):
+        logits, y = output
+        preds = logits.argmax(dim=-1)
+        self._tp += int(((preds == 1) & (y == 1)).sum().item())
+        self._tn += int(((preds == 0) & (y == 0)).sum().item())
+        self._fp += int(((preds == 1) & (y == 0)).sum().item())
+        self._fn += int(((preds == 0) & (y == 1)).sum().item())
+
+    def compute(self):
+        pos = self._tp + self._fn
+        neg = self._tn + self._fp
+        sens = (self._tp / pos) if pos > 0 else 0.0
+        spec = (self._tn / neg) if neg > 0 else 0.0
+        if pos > 0 and neg > 0:
+            return 0.5 * (sens + spec)
+        return sens if pos > 0 else spec
 
 
 # ==============================================================================
@@ -51,8 +77,8 @@ def train_model(
     monitor="loss",
     verbose=True,
 ):
-    if monitor not in ("loss", "accuracy"):
-        raise ValueError(f"Unsupported monitor='{monitor}'. Expected 'loss' or 'accuracy'.")
+    if monitor not in ("loss", "accuracy", "macc"):
+        raise ValueError(f"Unsupported monitor='{monitor}'. Expected 'loss', 'accuracy', or 'macc'.")
 
     if device is None:
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -93,6 +119,7 @@ def train_model(
     trainer = Engine(train_step)
     Accuracy().attach(trainer, "accuracy")
     Loss(criterion).attach(trainer, "loss")
+    BinaryMAccMetric().attach(trainer, "macc")
 
     evaluator = None
     if val_loader is not None:
@@ -108,29 +135,48 @@ def train_model(
         evaluator = Engine(eval_step)
         Accuracy().attach(evaluator, "accuracy")
         Loss(criterion).attach(evaluator, "loss")
+        BinaryMAccMetric().attach(evaluator, "macc")
 
     # --- Best Checkpoint Tracking & Loss Gap History ---
     best_state = {
         "loss": float("inf"),
         "train_loss": float("inf"),
         "train_acc": 0.0,
+        "train_macc": 0.0,
         "val_acc": 0.0,
+        "val_macc": 0.0,
         "epoch": 0,
         "state_dict": None,
     }
     history = {
         "train_loss": [],
         "train_acc": [],
+        "train_macc": [],
         "val_loss": [],
         "val_acc": [],
+        "val_macc": [],
     }
 
     def save_best_checkpoint(engine):
         monitored_loss = engine.state.metrics["loss"]
         monitored_acc = engine.state.metrics["accuracy"]
-        prefix = "val" if evaluator is not None else "train"
+        monitored_macc = engine.state.metrics["macc"]
+        prefix = "dev" if evaluator is not None else "train"
 
-        if monitor == "accuracy":
+        if monitor == "macc":
+            improved = (
+                (monitored_macc > best_state["val_macc"] + min_delta)
+                or (
+                    abs(monitored_macc - best_state["val_macc"]) <= 1e-12
+                    and monitored_acc > best_state["val_acc"] + 1e-12
+                )
+                or (
+                    abs(monitored_macc - best_state["val_macc"]) <= 1e-12
+                    and abs(monitored_acc - best_state["val_acc"]) <= 1e-12
+                    and monitored_loss < best_state["loss"]
+                )
+            )
+        elif monitor == "accuracy":
             improved = (monitored_acc > best_state["val_acc"] + min_delta) or (
                 abs(monitored_acc - best_state["val_acc"]) <= 1e-12
                 and monitored_loss < best_state["loss"]
@@ -142,7 +188,9 @@ def train_model(
             best_state["loss"] = monitored_loss
             best_state["train_loss"] = trainer.state.metrics["loss"]
             best_state["train_acc"] = trainer.state.metrics["accuracy"]
+            best_state["train_macc"] = trainer.state.metrics["macc"]
             best_state["val_acc"] = monitored_acc
+            best_state["val_macc"] = monitored_macc
             best_state["epoch"] = trainer.state.epoch
             best_state["state_dict"] = copy.deepcopy(model.state_dict())
 
@@ -155,12 +203,18 @@ def train_model(
                         "optimizer_state_dict": optimizer.state_dict(),
                         "best_loss": monitored_loss,
                         "best_val_acc": monitored_acc,
+                        "best_dev_macc": monitored_macc,
                         "monitor": monitor,
                     },
                     checkpoint_path,
                 )
                 if verbose:
-                    if monitor == "accuracy":
+                    if monitor == "macc":
+                        print(
+                            f"  -> Checkpoint saved to '{checkpoint_path}' "
+                            f"({prefix}_macc: {monitored_macc * 100:.2f}%, {prefix}_acc: {monitored_acc * 100:.2f}%, {prefix}_loss: {monitored_loss:.4f})"
+                        )
+                    elif monitor == "accuracy":
                         print(
                             f"  -> Checkpoint saved to '{checkpoint_path}' "
                             f"({prefix}_acc: {monitored_acc * 100:.2f}%, {prefix}_loss: {monitored_loss:.4f})"
@@ -168,7 +222,7 @@ def train_model(
                     else:
                         print(f"  -> Checkpoint saved to '{checkpoint_path}' ({prefix}_loss: {monitored_loss:.4f})")
 
-    # --- Epoch Logging & Validation Trigger ---
+    # --- Epoch Logging & Dev Evaluation Trigger ---
     if evaluator is not None:
         @trainer.on(Events.EPOCH_COMPLETED)
         def run_validation(engine):
@@ -179,17 +233,21 @@ def train_model(
             epoch = trainer.state.epoch
             train_loss = trainer.state.metrics["loss"]
             train_acc = trainer.state.metrics["accuracy"]
-            val_loss = engine.state.metrics["loss"]
-            val_acc = engine.state.metrics["accuracy"]
+            train_macc = trainer.state.metrics["macc"]
+            dev_loss = engine.state.metrics["loss"]
+            dev_acc = engine.state.metrics["accuracy"]
+            dev_macc = engine.state.metrics["macc"]
             history["train_loss"].append(train_loss)
             history["train_acc"].append(train_acc)
-            history["val_loss"].append(val_loss)
-            history["val_acc"].append(val_acc)
+            history["train_macc"].append(train_macc)
+            history["val_loss"].append(dev_loss)
+            history["val_acc"].append(dev_acc)
+            history["val_macc"].append(dev_macc)
             if verbose:
                 print(
                     f"Epoch [{epoch:02d}/{num_epochs:02d}] "
-                    f"Train Loss: {train_loss:.4f} | Train Acc: {train_acc * 100:.2f}% | "
-                    f"Val Loss: {val_loss:.4f} | Val Acc: {val_acc * 100:.2f}%"
+                    f"Train Loss: {train_loss:.4f} | Train Acc: {train_acc * 100:.2f}% | Train MAcc: {train_macc * 100:.2f}% | "
+                    f"Dev Loss: {dev_loss:.4f} | Dev Acc: {dev_acc * 100:.2f}% | Dev MAcc: {dev_macc * 100:.2f}%"
                 )
     else:
         @trainer.on(Events.EPOCH_COMPLETED)
@@ -197,16 +255,20 @@ def train_model(
             epoch = engine.state.epoch
             train_loss = engine.state.metrics["loss"]
             train_acc = engine.state.metrics["accuracy"]
+            train_macc = engine.state.metrics["macc"]
             history["train_loss"].append(train_loss)
             history["train_acc"].append(train_acc)
+            history["train_macc"].append(train_macc)
             if verbose:
                 print(
                     f"Epoch [{epoch:02d}/{num_epochs:02d}] "
-                    f"Train Loss: {train_loss:.4f} | Train Acc: {train_acc * 100:.2f}%"
+                    f"Train Loss: {train_loss:.4f} | Train Acc: {train_acc * 100:.2f}% | Train MAcc: {train_macc * 100:.2f}%"
                 )
 
     # --- Official PyTorch-Ignite EarlyStopping ---
     def score_function(engine):
+        if monitor == "macc":
+            return engine.state.metrics["macc"]
         if monitor == "accuracy":
             return engine.state.metrics["accuracy"]
         return -engine.state.metrics["loss"]
@@ -220,11 +282,12 @@ def train_model(
         import optuna
 
         def report_to_optuna(engine):
-            monitored_val = (
-                engine.state.metrics["accuracy"]
-                if monitor == "accuracy"
-                else engine.state.metrics["loss"]
-            )
+            if monitor == "macc":
+                monitored_val = engine.state.metrics["macc"]
+            elif monitor == "accuracy":
+                monitored_val = engine.state.metrics["accuracy"]
+            else:
+                monitored_val = engine.state.metrics["loss"]
             trial.report(monitored_val, step=trainer.state.epoch)
             if trial.should_prune():
                 raise optuna.TrialPruned()
@@ -256,7 +319,10 @@ def train_model(
     model.best_loss = best_state["loss"]
     model.best_train_loss = best_state["train_loss"]
     model.best_train_acc = best_state["train_acc"]
+    model.best_train_macc = best_state["train_macc"]
     model.best_val_acc = best_state["val_acc"]
+    model.best_val_macc = best_state["val_macc"]
+    model.best_dev_macc = best_state["val_macc"]
     model.best_epoch = best_state["epoch"]
     model.history = history
     return model

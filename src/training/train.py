@@ -76,6 +76,8 @@ def train_model(
     trial=None,
     monitor="loss",
     verbose=True,
+    warm_start_from=None,
+    warm_start_load_optimizer=True,
 ):
     if monitor not in ("loss", "accuracy", "macc"):
         raise ValueError(f"Unsupported monitor='{monitor}'. Expected 'loss', 'accuracy', or 'macc'.")
@@ -91,6 +93,23 @@ def train_model(
         optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     if criterion is None:
         criterion = nn.CrossEntropyLoss()
+
+    warm_ckpt_loaded = False
+    if warm_start_from is not None:
+        warm_path = Path(warm_start_from)
+        if not warm_path.exists():
+            raise FileNotFoundError(f"warm_start_from checkpoint not found: '{warm_path}'")
+        warm_ckpt = torch.load(warm_path, map_location=device, weights_only=True)
+        model.load_state_dict(warm_ckpt["model_state_dict"])
+        if warm_start_load_optimizer and warm_ckpt.get("optimizer_state_dict") is not None:
+            try:
+                optimizer.load_state_dict(warm_ckpt["optimizer_state_dict"])
+                for pg in optimizer.param_groups:
+                    pg["lr"] = lr
+            except Exception as exc:
+                if verbose:
+                    print(f"Note: could not restore optimizer state ({exc}); continuing with fresh optimizer.")
+        warm_ckpt_loaded = True
 
     use_amp = device.type == "cuda"
     scaler = torch.amp.GradScaler(device.type, enabled=use_amp)
@@ -156,6 +175,46 @@ def train_model(
         "val_acc": [],
         "val_macc": [],
     }
+
+    init_es_score = None
+    if warm_ckpt_loaded:
+        best_state["state_dict"] = copy.deepcopy(model.state_dict())
+        if evaluator is not None:
+            # Evaluate warm-started weights BEFORE epoch 1 so Dev MAcc can never regress
+            evaluator.run(val_loader)
+            init_loss = float(evaluator.state.metrics["loss"])
+            init_acc = float(evaluator.state.metrics["accuracy"])
+            init_macc = float(evaluator.state.metrics["macc"])
+            best_state["loss"] = init_loss
+            best_state["val_acc"] = init_acc
+            best_state["val_macc"] = init_macc
+            best_state["epoch"] = 0
+            init_es_score = (
+                init_macc if monitor == "macc"
+                else (init_acc if monitor == "accuracy" else -init_loss)
+            )
+            if checkpoint_path is not None:
+                torch.save(
+                    {
+                        "epoch": 0,
+                        "model_config": getattr(model, "config", None),
+                        "model_state_dict": best_state["state_dict"],
+                        "optimizer_state_dict": optimizer.state_dict(),
+                        "best_loss": init_loss,
+                        "best_val_acc": init_acc,
+                        "best_dev_macc": init_macc,
+                        "monitor": monitor,
+                        "warm_started_from": str(warm_start_from),
+                    },
+                    checkpoint_path,
+                )
+            if verbose:
+                print(
+                    f"Warm-started from '{warm_start_from}' (lr={lr:.2e}) -> "
+                    f"Baseline [ep 00]: Dev MAcc: {init_macc * 100:.2f}% | "
+                    f"Dev Acc: {init_acc * 100:.2f}% | Dev Loss: {init_loss:.4f} "
+                    f"(saved baseline to '{checkpoint_path}')"
+                )
 
     def save_best_checkpoint(engine):
         monitored_loss = engine.state.metrics["loss"]
@@ -302,6 +361,12 @@ def train_model(
             threshold=min_delta,
         )
         early_stopping.attach(monitor_engine, event=monitor_event, reset_engine=trainer)
+
+        if init_es_score is not None:
+            @trainer.on(Events.STARTED)
+            def _seed_early_stopping(engine):
+                early_stopping.best_score = init_es_score
+                early_stopping.counter = 0
 
         @trainer.on(Events.TERMINATE)
         def on_terminate(engine):

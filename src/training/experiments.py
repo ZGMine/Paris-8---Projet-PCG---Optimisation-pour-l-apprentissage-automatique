@@ -11,7 +11,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import ConcatDataset, DataLoader, Dataset, TensorDataset, random_split
 
-from src.models.AudioSSMClassifier import StackedAudioSSMClassifier
+from src.models.SimpleSSMClassifier import StackedSimpleSSMClassifier
 from src.models.MultiBranchHybridClassifier import (
     COMBO_BRANCHES,
     MultiBranchGatedHybridClassifier,
@@ -265,7 +265,7 @@ def fit_stacked_combiner(
 ):
     """Fits a Linear or Input-Gated meta-combiner on frozen precomputed expert logits."""
     torch.manual_seed(seed)
-    stacked = StackedAudioSSMClassifier(
+    stacked = StackedSimpleSSMClassifier(
         models=expert_models,
         num_classes=2,
         meta_type=meta_type,
@@ -339,10 +339,10 @@ def run_parallel_optuna_multibranch(
     dev_ds,
     device,
     ckpt_dir="checkpoints/multibranch_hybrid",
-    n_trials: int = 28,
+    n_trials: int = 30,
     n_jobs: int | None = None,
     num_epochs: int = 500,
-    patience: int = 40,
+    patience: int = 25,
     seed: int = 42,
     combo_branches: dict | None = None,
     class_weight_power: float = 0.75,
@@ -350,9 +350,10 @@ def run_parallel_optuna_multibranch(
     split_name: str | None = None,
 ):
     """
-    Parallel Optuna TPE search over all modality combinations (7 SSM+CNN + 7 CNN-only),
-    using class-weighted CrossEntropyLoss with label smoothing and monitoring Dev MAcc
-    (tie-breaking by Dev Accuracy, then lower Dev Loss).
+    Parallel Optuna TPE search over all 15 Micro modality combinations
+    (1 SSM-only + 7 SSM+CNN + 7 CNN-only), using class-weighted CrossEntropyLoss
+    with label smoothing and monitoring Dev MAcc (tie-breaking by Dev Accuracy,
+    then lower Dev Loss).
     """
     ckpt_dir = Path(ckpt_dir)
     ckpt_dir.mkdir(parents=True, exist_ok=True)
@@ -383,11 +384,11 @@ def run_parallel_optuna_multibranch(
 
     def objective(trial):
         combo = trial.suggest_categorical("combo", combo_names)
-        lr = trial.suggest_float("lr", 2e-4, 1.5e-3, log=True)
+        lr = trial.suggest_float("lr", 3e-4, 2.5e-3, log=True)
         weight_decay = trial.suggest_float("weight_decay", 1e-4, 5e-3, log=True)
-        dropout = trial.suggest_float("dropout", 0.10, 0.35)
-        modality_dropout = trial.suggest_float("modality_dropout", 0.05, 0.35)
-        gate_hidden = trial.suggest_categorical("gate_hidden", [24, 32, 48])
+        dropout = trial.suggest_float("dropout", 0.05, 0.25)
+        modality_dropout = trial.suggest_float("modality_dropout", 0.05, 0.25)
+        gate_hidden = trial.suggest_categorical("gate_hidden", [6, 8, 12])
         batch_size = trial.suggest_categorical("batch_size", [8, 16])
 
         branches = combo_branches[combo]
@@ -459,7 +460,7 @@ def run_parallel_optuna_multibranch(
                     tmp_ckpt.unlink(missing_ok=True)
 
             print(
-                f"[Trial {trial.number:02d}] combo={combo:18s} | params={n_params:6,d} | "
+                f"[Trial {trial.number:02d}] combo={combo:18s} | params={n_params:5,d} | "
                 f"dev_MAcc={best_macc * 100:5.2f}% | dev_acc={best_acc * 100:5.2f}% | dev_loss={best_loss:.4f} (ep {trained.best_epoch:03d})"
             )
             return best_macc
@@ -484,16 +485,16 @@ def run_parallel_optuna_multibranch(
     for combo_name in combo_names:
         study.enqueue_trial({
             "combo": combo_name,
-            "lr": 6e-4,
+            "lr": 1e-3,
             "weight_decay": 1e-3,
-            "dropout": 0.20,
-            "modality_dropout": 0.20,
-            "gate_hidden": 32,
+            "dropout": 0.10,
+            "modality_dropout": 0.15,
+            "gate_hidden": 8,
             "batch_size": 8,
         })
 
     print(
-        f"Starting Parallel Optuna Search (n_trials={n_trials}, n_jobs={n_jobs}, "
+        f"Starting Parallel Optuna Search [Micro] (n_trials={n_trials}, n_jobs={n_jobs}, "
         f"epochs={num_epochs}, patience={patience}, monitor=dev_macc"
         + (f", split={split_name}" if split_name else "")
         + ")..."
@@ -508,6 +509,7 @@ def run_parallel_optuna_multibranch(
     with open(meta_path, "w", encoding="utf-8") as f:
         json.dump(
             {
+                "arch_tier": "micro",
                 "split_name": split_name,
                 "best_value_dev_macc": best_entry["best_dev_macc"],
                 "best_value_dev_acc": best_entry["best_dev_acc"],
@@ -548,7 +550,7 @@ def run_parallel_multi_split_eval(
     ckpt_dir="checkpoints/multibranch_splits",
     n_jobs: int | None = None,
     num_epochs: int = 500,
-    patience: int = 40,
+    patience: int = 25,
     split_seed: int = 42,
     run_seed: int = 42,
     subsets=SUBSETS,
@@ -689,6 +691,7 @@ def run_parallel_multi_split_eval(
     with open(ckpt_dir / "split_results.json", "w", encoding="utf-8") as f:
         json.dump(
             {
+                "arch_tier": "micro",
                 "combo": win_combo,
                 "config": best_opt_cfg,
                 "monitor": "macc",

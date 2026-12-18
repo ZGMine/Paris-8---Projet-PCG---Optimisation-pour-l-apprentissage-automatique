@@ -1,7 +1,7 @@
 split,n_train,n_dev,n_test,best_epoch,train_acc (%),train_MAcc (%),dev_acc (%),dev_MAcc (%),dev_Se (%),dev_Sp (%),test_acc (%),test_MAcc (%),test_Se (%),test_Sp (%),checkpoint,status
-80_20_val,2592,648,0,41,99.88,99.93,93.98,89.71,82.68,96.74,,,,,checkpoints/multibranch_splits/best_ssm_all_3_80_20_val.pt,ok
-70_30_val,2268,972,0,28,99.91,99.87,92.7,86.87,77.2,96.53,,,,,checkpoints/multibranch_splits/best_ssm_all_3_70_30_val.pt,ok
-70_15_15_split,2268,486,486,9,95.19,90.95,91.56,84.45,72.28,96.62,91.77,84.09,71.74,96.45,checkpoints/multibranch_splits/best_ssm_all_3_70_15_15_split.pt,ok
-80_10_10_split,2592,324,324,21,97.26,93.47,92.9,86.15,75.0,97.31,91.98,80.57,61.9,99.23,checkpoints/multibranch_splits/best_ssm_all_3_80_10_10_split.pt,ok
-90_5_5_split,2917,162,161,27,99.83,99.77,95.68,90.91,83.33,98.48,91.3,84.0,71.88,96.12,checkpoints/multibranch_splits/best_ssm_all_3_90_5_5_split.pt,ok
-60_20_20_split,1944,648,648,15,97.48,95.63,93.06,88.26,79.86,96.66,92.59,87.06,77.95,96.16,checkpoints/multibranch_splits/best_ssm_all_3_60_20_20_split.pt,ok
+80_20_dev,2592,648,0,31,99.77,99.85,91.51,91.74,92.13,91.36,,,,,checkpoints/multibranch_splits/best_ssm_all_3_80_20_dev.pt,ok
+70_30_dev,2268,972,0,84,99.96,99.97,92.9,90.31,86.01,94.61,,,,,checkpoints/multibranch_splits/best_ssm_all_3_70_30_dev.pt,ok
+70_15_15_split,2268,486,486,42,99.82,99.89,90.53,90.01,89.11,90.91,91.56,91.46,91.3,91.62,checkpoints/multibranch_splits/best_ssm_all_3_70_15_15_split.pt,ok
+80_10_10_split,2592,324,324,51,100.0,100.0,92.28,91.66,90.62,92.69,93.21,90.37,85.71,95.02,checkpoints/multibranch_splits/best_ssm_all_3_80_10_10_split.pt,ok
+90_5_5_split,2917,162,161,30,99.97,99.98,95.06,91.82,86.67,96.97,95.65,92.59,87.5,97.67,checkpoints/multibranch_splits/best_ssm_all_3_90_5_5_split.pt,ok
+60_20_20_split,1944,648,648,42,99.95,99.97,91.05,91.43,92.09,90.77,91.05,89.37,86.61,92.13,checkpoints/multibranch_splits/best_ssm_all_3_60_20_20_split.pt,ok

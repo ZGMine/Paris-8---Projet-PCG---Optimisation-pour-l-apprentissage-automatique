@@ -1,51 +1,58 @@
 {
-  "best_value_val_acc": 0.9476923076923077,
+  "split_name": "90_5_5_split",
+  "best_value_dev_macc": 0.9606060606060607,
+  "best_value_dev_acc": 0.9567901234567902,
+  "class_weight_power": 0.75,
+  "label_smoothing": 0.03,
   "best_params": {
-    "combo": "ssm_all_3",
-    "lr": 0.0006832347272950984,
-    "weight_decay": 0.0018439116919571471,
-    "dropout": 0.21037972194013765,
-    "modality_dropout": 0.06991118940154416,
+    "combo": "ssm_mfcc",
+    "lr": 0.0006,
+    "weight_decay": 0.001,
+    "dropout": 0.2,
+    "modality_dropout": 0.2,
     "gate_hidden": 32,
     "batch_size": 8
   },
   "per_combo": {
     "ssm_mfcc": {
-      "best_val_acc": 0.9353846153846154,
-      "best_val_loss": 0.16403464684119592,
-      "best_epoch": 13,
+      "best_dev_macc": 0.9606060606060607,
+      "best_dev_acc": 0.9567901234567902,
+      "best_dev_loss": 0.24588657897195698,
+      "best_epoch": 12,
       "num_params": 34606,
       "params": {
         "combo": "ssm_mfcc",
-        "lr": 0.00046584483116153666,
-        "weight_decay": 0.0016038429456807118,
-        "dropout": 0.20022093414882228,
-        "modality_dropout": 0.2914351494054436,
+        "lr": 0.0006,
+        "weight_decay": 0.001,
+        "dropout": 0.2,
+        "modality_dropout": 0.2,
         "gate_hidden": 32,
         "batch_size": 8
       },
-      "trial": 14
+      "trial": 0
     },
     "ssm_log_mel": {
-      "best_val_acc": 0.9246153846153846,
-      "best_val_loss": 0.19837742732121394,
-      "best_epoch": 11,
+      "best_dev_macc": 0.9212121212121211,
+      "best_dev_acc": 0.9135802469135802,
+      "best_dev_loss": 0.3074172220112365,
+      "best_epoch": 2,
       "num_params": 34606,
       "params": {
         "combo": "ssm_log_mel",
-        "lr": 0.0009515214091273956,
-        "weight_decay": 0.001166340954676285,
-        "dropout": 0.3409670466207506,
-        "modality_dropout": 0.19970471853909577,
+        "lr": 0.0006,
+        "weight_decay": 0.001,
+        "dropout": 0.2,
+        "modality_dropout": 0.2,
         "gate_hidden": 32,
         "batch_size": 8
       },
-      "trial": 13
+      "trial": 1
     },
     "ssm_mel": {
-      "best_val_acc": 0.9030769230769231,
-      "best_val_loss": 0.24874852107121395,
-      "best_epoch": 18,
+      "best_dev_macc": 0.9037878787878788,
+      "best_dev_acc": 0.8641975308641975,
+      "best_dev_loss": 0.3138897036328728,
+      "best_epoch": 19,
       "num_params": 34606,
       "params": {
         "combo": "ssm_mel",
@@ -59,25 +66,27 @@
       "trial": 2
     },
     "ssm_mfcc_log_mel": {
-      "best_val_acc": 0.9338461538461539,
-      "best_val_loss": 0.18744056114783653,
-      "best_epoch": 16,
-      "num_params": 61607,
+      "best_dev_macc": 0.9606060606060607,
+      "best_dev_acc": 0.9567901234567902,
+      "best_dev_loss": 0.2583124608169367,
+      "best_epoch": 11,
+      "num_params": 57319,
       "params": {
         "combo": "ssm_mfcc_log_mel",
-        "lr": 0.0002660452551159273,
-        "weight_decay": 0.00025286508734781075,
-        "dropout": 0.3155426763984336,
-        "modality_dropout": 0.19125473989498876,
-        "gate_hidden": 48,
+        "lr": 0.0006,
+        "weight_decay": 0.001,
+        "dropout": 0.2,
+        "modality_dropout": 0.2,
+        "gate_hidden": 32,
         "batch_size": 8
       },
-      "trial": 8
+      "trial": 3
     },
     "ssm_mfcc_mel": {
-      "best_val_acc": 0.9353846153846154,
-      "best_val_loss": 0.1694382535494291,
-      "best_epoch": 14,
+      "best_dev_macc": 0.9363636363636364,
+      "best_dev_acc": 0.9382716049382716,
+      "best_dev_loss": 0.24727932023413388,
+      "best_epoch": 61,
       "num_params": 57319,
       "params": {
         "combo": "ssm_mfcc_mel",
@@ -91,12 +100,30 @@
       "trial": 4
     },
     "ssm_log_mel_mel": {
-      "best_val_acc": 0.9292307692307692,
-      "best_val_loss": 0.21842303936298077,
-      "best_epoch": 22,
+      "best_dev_macc": 0.9212121212121211,
+      "best_dev_acc": 0.9135802469135802,
+      "best_dev_loss": 0.30022915498709973,
+      "best_epoch": 2,
       "num_params": 57319,
       "params": {
         "combo": "ssm_log_mel_mel",
+        "lr": 0.00047891634865838815,
+        "weight_decay": 0.0034071644905458573,
+        "dropout": 0.21373320553051034,
+        "modality_dropout": 0.12011127310030723,
+        "gate_hidden": 32,
+        "batch_size": 8
+      },
+      "trial": 18
+    },
+    "ssm_all_3": {
+      "best_dev_macc": 0.9227272727272727,
+      "best_dev_acc": 0.8950617283950617,
+      "best_dev_loss": 0.28926717499156057,
+      "best_epoch": 10,
+      "num_params": 80032,
+      "params": {
+        "combo": "ssm_all_3",
         "lr": 0.0006,
         "weight_decay": 0.001,
         "dropout": 0.2,
@@ -104,23 +131,126 @@
         "gate_hidden": 32,
         "batch_size": 8
       },
-      "trial": 5
+      "trial": 6
     },
-    "ssm_all_3": {
-      "best_val_acc": 0.9476923076923077,
-      "best_val_loss": 0.25557469294621393,
-      "best_epoch": 34,
-      "num_params": 80032,
+    "cnn_mfcc": {
+      "best_dev_macc": 0.9098484848484849,
+      "best_dev_acc": 0.8950617283950617,
+      "best_dev_loss": 0.29154492601936244,
+      "best_epoch": 10,
+      "num_params": 22811,
       "params": {
-        "combo": "ssm_all_3",
-        "lr": 0.0006832347272950984,
-        "weight_decay": 0.0018439116919571471,
-        "dropout": 0.21037972194013765,
-        "modality_dropout": 0.06991118940154416,
+        "combo": "cnn_mfcc",
+        "lr": 0.0006,
+        "weight_decay": 0.001,
+        "dropout": 0.2,
+        "modality_dropout": 0.2,
         "gate_hidden": 32,
         "batch_size": 8
       },
       "trial": 7
+    },
+    "cnn_log_mel": {
+      "best_dev_macc": 0.9136363636363636,
+      "best_dev_acc": 0.9012345679012346,
+      "best_dev_loss": 0.31143259119104455,
+      "best_epoch": 5,
+      "num_params": 22811,
+      "params": {
+        "combo": "cnn_log_mel",
+        "lr": 0.0006,
+        "weight_decay": 0.001,
+        "dropout": 0.2,
+        "modality_dropout": 0.2,
+        "gate_hidden": 32,
+        "batch_size": 8
+      },
+      "trial": 8
+    },
+    "cnn_mel": {
+      "best_dev_macc": 0.875,
+      "best_dev_acc": 0.9012345679012346,
+      "best_dev_loss": 0.44871817694769967,
+      "best_epoch": 39,
+      "num_params": 22811,
+      "params": {
+        "combo": "cnn_mel",
+        "lr": 0.0006,
+        "weight_decay": 0.001,
+        "dropout": 0.2,
+        "modality_dropout": 0.2,
+        "gate_hidden": 32,
+        "batch_size": 8
+      },
+      "trial": 9
+    },
+    "cnn_mfcc_log_mel": {
+      "best_dev_macc": 0.9340909090909091,
+      "best_dev_acc": 0.9135802469135802,
+      "best_dev_loss": 0.31665309858910834,
+      "best_epoch": 29,
+      "num_params": 45524,
+      "params": {
+        "combo": "cnn_mfcc_log_mel",
+        "lr": 0.0007906760425142247,
+        "weight_decay": 0.0015367742893539022,
+        "dropout": 0.3056241030484605,
+        "modality_dropout": 0.23252223895116225,
+        "gate_hidden": 32,
+        "batch_size": 8
+      },
+      "trial": 22
+    },
+    "cnn_mfcc_mel": {
+      "best_dev_macc": 0.9098484848484849,
+      "best_dev_acc": 0.8950617283950617,
+      "best_dev_loss": 0.3589193556043837,
+      "best_epoch": 19,
+      "num_params": 45524,
+      "params": {
+        "combo": "cnn_mfcc_mel",
+        "lr": 0.0006,
+        "weight_decay": 0.001,
+        "dropout": 0.2,
+        "modality_dropout": 0.2,
+        "gate_hidden": 32,
+        "batch_size": 8
+      },
+      "trial": 11
+    },
+    "cnn_log_mel_mel": {
+      "best_dev_macc": 0.9325757575757576,
+      "best_dev_acc": 0.9320987654320988,
+      "best_dev_loss": 0.2716521510371455,
+      "best_epoch": 26,
+      "num_params": 45524,
+      "params": {
+        "combo": "cnn_log_mel_mel",
+        "lr": 0.0006,
+        "weight_decay": 0.001,
+        "dropout": 0.2,
+        "modality_dropout": 0.2,
+        "gate_hidden": 32,
+        "batch_size": 8
+      },
+      "trial": 12
+    },
+    "cnn_all_3": {
+      "best_dev_macc": 0.9325757575757576,
+      "best_dev_acc": 0.9320987654320988,
+      "best_dev_loss": 0.2703091185769917,
+      "best_epoch": 15,
+      "num_params": 68237,
+      "params": {
+        "combo": "cnn_all_3",
+        "lr": 0.0004000992958552338,
+        "weight_decay": 0.001283232927152399,
+        "dropout": 0.24879440918314882,
+        "modality_dropout": 0.18488760261727577,
+        "gate_hidden": 32,
+        "batch_size": 8
+      },
+      "trial": 19
     }
   }
 }

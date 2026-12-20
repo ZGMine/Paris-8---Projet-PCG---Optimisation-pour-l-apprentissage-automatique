@@ -17,6 +17,7 @@ from .experiments import (
     metrics_from_logits,
     precompute_expert_logits,
     run_parallel_multi_split_eval,
+    run_parallel_multiseed_top_k,
     run_parallel_optuna_multibranch,
     select_best_test_split,
 )
@@ -37,6 +38,7 @@ __all__ = [
     "metrics_from_logits",
     "precompute_expert_logits",
     "run_parallel_multi_split_eval",
+    "run_parallel_multiseed_top_k",
     "run_parallel_optuna_multibranch",
     "select_best_test_split",
     "train_model",

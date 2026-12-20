@@ -1,0 +1,16 @@
+combo,seed,init_mode,params,ms / rec,best_epoch,dev_MAcc (%),dev_acc (%),test_MAcc (%),test_acc (%),test_Se (%),test_Sp (%),test_loss,checkpoint,status
+cnn_mfcc_log_mel,42,warm,3332,0.779,0,91.59,90.12,85.96,89.9,79.57,92.35,0.2372,checkpoints/multibranch_multiseed/best_cnn_mfcc_log_mel_seed42.pt,ok
+cnn_mfcc_log_mel,142,scratch,3332,0.74,36,91.93,89.81,85.12,87.22,81.72,88.52,0.3053,checkpoints/multibranch_multiseed/best_cnn_mfcc_log_mel_seed142.pt,ok
+cnn_mfcc_log_mel,242,scratch,3332,0.737,18,90.03,87.65,87.61,86.6,89.25,85.97,0.28,checkpoints/multibranch_multiseed/best_cnn_mfcc_log_mel_seed242.pt,ok
+cnn_mfcc_log_mel,342,scratch,3332,0.757,16,90.81,88.89,85.6,88.66,80.65,90.56,0.2388,checkpoints/multibranch_multiseed/best_cnn_mfcc_log_mel_seed342.pt,ok
+cnn_mfcc_log_mel,442,scratch,3332,0.504,16,89.63,90.43,86.72,91.13,79.57,93.88,0.2189,checkpoints/multibranch_multiseed/best_cnn_mfcc_log_mel_seed442.pt,ok
+ssm_log_mel,42,warm,2662,0.922,0,91.49,91.67,86.81,89.28,82.8,90.82,0.2326,checkpoints/multibranch_multiseed/best_ssm_log_mel_seed42.pt,ok
+ssm_log_mel,142,scratch,2662,0.946,23,90.66,89.51,87.63,89.28,84.95,90.31,0.2567,checkpoints/multibranch_multiseed/best_ssm_log_mel_seed142.pt,ok
+ssm_log_mel,242,scratch,2662,0.617,13,88.71,86.42,87.27,88.04,86.02,88.52,0.2456,checkpoints/multibranch_multiseed/best_ssm_log_mel_seed242.pt,ok
+ssm_log_mel,342,scratch,2662,0.936,27,90.57,87.65,88.47,88.66,88.17,88.78,0.284,checkpoints/multibranch_multiseed/best_ssm_log_mel_seed342.pt,ok
+ssm_log_mel,442,scratch,2662,0.459,34,89.19,88.89,87.71,87.42,88.17,87.24,0.3224,checkpoints/multibranch_multiseed/best_ssm_log_mel_seed442.pt,ok
+cnn_log_mel_mel,42,warm,3332,0.712,0,90.51,90.12,86.71,88.45,83.87,89.54,0.2394,checkpoints/multibranch_multiseed/best_cnn_log_mel_mel_seed42.pt,ok
+cnn_log_mel_mel,142,scratch,3332,0.721,12,88.26,88.27,85.6,88.66,80.65,90.56,0.264,checkpoints/multibranch_multiseed/best_cnn_log_mel_mel_seed142.pt,ok
+cnn_log_mel_mel,242,scratch,3332,0.816,30,88.9,86.73,87.86,87.01,89.25,86.48,0.317,checkpoints/multibranch_multiseed/best_cnn_log_mel_mel_seed242.pt,ok
+cnn_log_mel_mel,342,scratch,3332,0.76,40,91.35,88.89,87.78,88.87,86.02,89.54,0.2977,checkpoints/multibranch_multiseed/best_cnn_log_mel_mel_seed342.pt,ok
+cnn_log_mel_mel,442,scratch,3332,0.45,50,90.33,86.42,89.22,87.22,92.47,85.97,0.3944,checkpoints/multibranch_multiseed/best_cnn_log_mel_mel_seed442.pt,ok

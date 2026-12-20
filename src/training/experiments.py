@@ -33,7 +33,9 @@ DEFAULT_SPLIT_CONFIGS = [
     ("80_20_dev",      0.80, 0.20, 0.00),
     ("70_30_dev",      0.70, 0.30, 0.00),
     ("70_15_15_split", 0.70, 0.15, 0.15),
+    ("75_10_15_split", 0.75, 0.10, 0.15),
     ("80_10_10_split", 0.80, 0.10, 0.10),
+    ("85_5_10_split",  0.85, 0.05, 0.10),
     ("90_5_5_split",   0.90, 0.05, 0.05),
     ("60_20_20_split", 0.60, 0.20, 0.20),
 ]
@@ -125,22 +127,34 @@ def build_stratified_train_dev_test(
 def select_best_test_split(
     split_json_path="checkpoints/multibranch_splits/split_results.json",
     split_configs=DEFAULT_SPLIT_CONFIGS,
-    default_split: str = "60_20_20_split",
+    default_split: str = "70_15_15_split",
+    min_test_frac: float = 0.0,
+    preferred_split: str | None = None,
 ):
     """
-    Selects the best Train/Dev/Test split (n_test > 0) from `split_results.json`
-    by highest held-out Test MAcc (tie-breaking by Test Acc, then Dev MAcc).
-    Returns `(split_name, (f_tr, f_dev, f_te), best_row_or_None)`.
+    Selects the Train/Dev/Test split to use downstream.
+      - If `preferred_split` is provided and present in `split_configs`, it is returned directly.
+      - Otherwise selects the split with `test_frac >= min_test_frac` and highest held-out
+        Test MAcc from `split_results.json` (tie-breaking by Test Acc, then Dev MAcc).
+    Returns `(split_name, (f_tr, f_dev, f_te), matching_row_or_None)`.
     """
     cfg_map = {name: (f_tr, f_dev, f_te) for name, f_tr, f_dev, f_te in split_configs}
     path = Path(split_json_path)
     best_row = None
     best_name = None
 
+    rows = []
     if path.exists():
         with open(path, "r", encoding="utf-8") as f:
             payload = json.load(f)
         rows = payload.get("results", [])
+
+    if preferred_split is not None and preferred_split in cfg_map:
+        best_name = preferred_split
+        best_row = next((r for r in rows if r.get("split") == preferred_split), None)
+        return best_name, cfg_map[best_name], best_row
+
+    if rows:
         test_rows = [
             r for r in rows
             if r.get("status", "ok") == "ok"
@@ -148,6 +162,7 @@ def select_best_test_split(
             and r.get("test_MAcc (%)") is not None
             and not pd.isna(r.get("test_MAcc (%)"))
             and r.get("split") in cfg_map
+            and cfg_map[r["split"]][2] >= min_test_frac
         ]
         if test_rows:
             best_row = max(
@@ -162,9 +177,9 @@ def select_best_test_split(
 
     if best_name is None:
         best_name = default_split if default_split in cfg_map else next(
-            name for name, _, _, f_te in split_configs if f_te > 0.0
+            name for name, _, _, f_te in split_configs if f_te >= max(min_test_frac, 1e-6)
         )
-        print(f"[select_best_test_split] '{path}' not found or no test split recorded -> defaulting to '{best_name}'.")
+        print(f"[select_best_test_split] '{path}' not found or no eligible test split -> defaulting to '{best_name}'.")
 
     return best_name, cfg_map[best_name], best_row
 
@@ -704,3 +719,242 @@ def run_parallel_multi_split_eval(
             indent=2,
         )
     return df, split_rows
+
+
+def run_parallel_multiseed_top_k(
+    train_ds,
+    dev_ds,
+    test_ds,
+    device,
+    optuna_json_path="checkpoints/multibranch_hybrid/optuna_best_params.json",
+    optuna_ckpt_dir="checkpoints/multibranch_hybrid",
+    ckpt_dir="checkpoints/multibranch_multiseed",
+    top_k: int = 3,
+    seeds: list[int] | tuple[int, ...] = (42, 142, 242, 342, 442),
+    n_jobs: int | None = None,
+    num_epochs: int = 500,
+    patience: int = 25,
+    split_name: str = "75_10_15_split",
+    class_weight_power: float = 0.75,
+    label_smoothing: float = 0.03,
+    combo_branches: dict | None = None,
+    reuse_first_seed_ckpt: bool = True,
+):
+    """
+    Selects the Top-K combinations strictly by Dev MAcc from `optuna_best_params.json`
+    (zero Test-set peeking), evaluates each across multiple random seeds on `split_name`,
+    and saves per-run metrics and mean +/- std summary to JSON and CSV.
+
+    When `reuse_first_seed_ckpt=True`, the first seed of each combo warm-starts from
+    its already-trained Optuna checkpoint (or `best_multibranch_final.pt` for the #1
+    winner, with 0.5x lr and non-decreasing Dev MAcc guarantee) instead of restarting
+    from scratch. Remaining seeds train from fresh random initializations so the
+    reported std genuinely reflects initialization/training variance.
+    """
+    ckpt_dir = Path(ckpt_dir)
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    optuna_ckpt_dir = Path(optuna_ckpt_dir)
+    combo_branches = combo_branches or COMBO_BRANCHES
+    if n_jobs is None:
+        n_jobs = 2 if device.type == "cuda" else 1
+
+    with open(optuna_json_path, "r", encoding="utf-8") as f:
+        meta = json.load(f)
+
+    optuna_winner = meta.get("best_params", {}).get("combo")
+    per_combo = meta.get("per_combo", {})
+    valid = [
+        (c_name, info)
+        for c_name, info in per_combo.items()
+        if info.get("params") is not None and c_name in combo_branches
+    ]
+    valid.sort(
+        key=lambda item: (
+            -float(item[1].get("best_dev_macc", -1.0)),
+            -float(item[1].get("best_dev_acc", -1.0)),
+            float(item[1].get("best_dev_loss", float("inf"))),
+        )
+    )
+    selected = valid[:top_k]
+    if not selected:
+        raise ValueError(f"No valid combinations found in '{optuna_json_path}'.")
+
+    criterion = build_weighted_criterion(
+        train_ds, device=device, power=class_weight_power, label_smoothing=label_smoothing
+    )
+    print(
+        f"Top-{len(selected)} combinations selected strictly by Dev MAcc (Split: {split_name}, seeds={list(seeds)}):"
+    )
+    for rank, (c_name, info) in enumerate(selected, 1):
+        print(
+            f"  #{rank} {c_name:18s} | params={info.get('num_params', 0):5,d} | "
+            f"Optuna Dev MAcc={info['best_dev_macc'] * 100:.2f}%"
+        )
+
+    tasks = []
+    for c_name, info in selected:
+        warm_path = None
+        if reuse_first_seed_ckpt:
+            final_cand = optuna_ckpt_dir / "best_multibranch_final.pt"
+            combo_cand = optuna_ckpt_dir / f"best_combo_{c_name}.pt"
+            if c_name == optuna_winner and final_cand.exists():
+                warm_path = final_cand
+            elif combo_cand.exists():
+                warm_path = combo_cand
+        for s_idx, s in enumerate(seeds):
+            tasks.append((c_name, info["params"], int(s), warm_path if s_idx == 0 else None))
+
+    print_lock = threading.Lock()
+
+    def _run_one(task_idx, task_tuple):
+        combo_name, cfg, run_seed, warm_src = task_tuple
+        branches = combo_branches[combo_name]
+        ckpt_path = ckpt_dir / f"best_{combo_name}_seed{run_seed}.pt"
+
+        torch.manual_seed(run_seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(run_seed)
+        gen_tr = torch.Generator().manual_seed(run_seed)
+
+        model_r = opt_r = trained_r = best_r = None
+        tr_loader = dev_loader = te_loader = None
+        try:
+            tr_loader = DataLoader(train_ds, batch_size=cfg["batch_size"], shuffle=True, generator=gen_tr, collate_fn=audio_collate_fn, num_workers=0, pin_memory=True)
+            dev_loader = DataLoader(dev_ds, batch_size=8, shuffle=False, collate_fn=audio_collate_fn, num_workers=0, pin_memory=True)
+            te_loader = DataLoader(test_ds, batch_size=8, shuffle=False, collate_fn=audio_collate_fn, num_workers=0, pin_memory=True)
+
+            if warm_src is not None:
+                model_r, _ = MultiBranchGatedHybridClassifier.from_checkpoint(warm_src, device=device)
+                run_lr = cfg["lr"] * 0.5
+            else:
+                model_r = MultiBranchGatedHybridClassifier(
+                    branches=branches,
+                    num_classes=2,
+                    gate_hidden=cfg["gate_hidden"],
+                    dropout=cfg["dropout"],
+                    modality_dropout=cfg["modality_dropout"],
+                ).to(device)
+                run_lr = cfg["lr"]
+
+            n_params = sum(p.numel() for p in model_r.parameters())
+            opt_r = torch.optim.AdamW(model_r.parameters(), lr=run_lr, weight_decay=cfg["weight_decay"])
+
+            trained_r = train_model(
+                model=model_r,
+                train_loader=tr_loader,
+                val_loader=dev_loader,
+                optimizer=opt_r,
+                criterion=criterion,
+                num_epochs=num_epochs,
+                lr=run_lr,
+                device=device,
+                checkpoint_path=ckpt_path,
+                patience=patience,
+                monitor="macc",
+                verbose=False,
+                warm_start_from=warm_src,
+                warm_start_load_optimizer=(warm_src is not None),
+            )
+
+            best_r, _ = MultiBranchGatedHybridClassifier.from_checkpoint(ckpt_path, device=device)
+            ms_rec = benchmark_latency_ms_per_rec(best_r, te_loader, device)
+            m_dev = evaluate_model_on_loader(best_r, dev_loader, device)
+            m_te = evaluate_model_on_loader(best_r, te_loader, device)
+
+            row = {
+                "combo": combo_name,
+                "seed": run_seed,
+                "init_mode": "warm" if warm_src is not None else "scratch",
+                "params": n_params,
+                "ms / rec": round(ms_rec, 3),
+                "best_epoch": int(trained_r.best_epoch),
+                "dev_MAcc (%)": round(m_dev["macc"] * 100.0, 2),
+                "dev_acc (%)": round(m_dev["acc"] * 100.0, 2),
+                "test_MAcc (%)": round(m_te["macc"] * 100.0, 2),
+                "test_acc (%)": round(m_te["acc"] * 100.0, 2),
+                "test_Se (%)": round(m_te["sens"] * 100.0, 2),
+                "test_Sp (%)": round(m_te["spec"] * 100.0, 2),
+                "test_loss": round(m_te["loss"], 4),
+                "checkpoint": str(ckpt_path),
+                "status": "ok",
+            }
+            with print_lock:
+                tag = "WARM" if warm_src is not None else "INIT"
+                print(
+                    f"[{combo_name:18s} | seed={run_seed:3d} | {tag}] ep={row['best_epoch']:03d} | "
+                    f"Dev MAcc={row['dev_MAcc (%)']:5.2f}% | "
+                    f"Test MAcc={row['test_MAcc (%)']:5.2f}% (Acc={row['test_acc (%)']:5.2f}%, "
+                    f"Se={row['test_Se (%)']:5.2f}%, Sp={row['test_Sp (%)']:5.2f}%, Loss={row['test_loss']:.4f})"
+                )
+            return task_idx, row
+        except torch.cuda.OutOfMemoryError:
+            with print_lock:
+                print(f"[{combo_name} | seed={run_seed}] skipped due to CUDA OOM.")
+            return task_idx, {"combo": combo_name, "seed": run_seed, "status": "oom"}
+        finally:
+            del model_r, opt_r, trained_r, best_r, tr_loader, dev_loader, te_loader
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+    n_warm = sum(1 for t in tasks if t[3] is not None)
+    print(
+        f"Running {len(tasks)} multi-seed jobs in parallel (n_jobs={n_jobs}, warm_started={n_warm}, "
+        f"scratch={len(tasks) - n_warm}, epochs={num_epochs}, patience={patience})..."
+    )
+    indexed = {}
+    with ThreadPoolExecutor(max_workers=n_jobs) as executor:
+        futures = [executor.submit(_run_one, i, t) for i, t in enumerate(tasks)]
+        for fut in as_completed(futures):
+            idx_done, row_done = fut.result()
+            indexed[idx_done] = row_done
+
+    run_rows = [indexed[i] for i in range(len(tasks)) if indexed[i].get("status") == "ok"]
+    runs_df = pd.DataFrame(run_rows)
+
+    summary_rows = []
+    for c_name, _ in selected:
+        sub = runs_df[runs_df["combo"] == c_name]
+        if len(sub) == 0:
+            continue
+        summary_rows.append({
+            "combo": c_name,
+            "n_seeds": int(len(sub)),
+            "params": int(sub["params"].iloc[0]),
+            "ms / rec": round(float(sub["ms / rec"].mean()), 3),
+            "dev_MAcc_mean": round(float(sub["dev_MAcc (%)"].mean()), 2),
+            "dev_MAcc_std": round(float(sub["dev_MAcc (%)"].std(ddof=0)), 2),
+            "test_MAcc_mean": round(float(sub["test_MAcc (%)"].mean()), 2),
+            "test_MAcc_std": round(float(sub["test_MAcc (%)"].std(ddof=0)), 2),
+            "test_acc_mean": round(float(sub["test_acc (%)"].mean()), 2),
+            "test_acc_std": round(float(sub["test_acc (%)"].std(ddof=0)), 2),
+            "test_Se_mean": round(float(sub["test_Se (%)"].mean()), 2),
+            "test_Se_std": round(float(sub["test_Se (%)"].std(ddof=0)), 2),
+            "test_Sp_mean": round(float(sub["test_Sp (%)"].mean()), 2),
+            "test_Sp_std": round(float(sub["test_Sp (%)"].std(ddof=0)), 2),
+            "test_loss_mean": round(float(sub["test_loss"].mean()), 4),
+            "test_loss_std": round(float(sub["test_loss"].std(ddof=0)), 4),
+        })
+    summary_df = pd.DataFrame(summary_rows).sort_values(
+        ["test_MAcc_mean", "test_loss_mean"], ascending=[False, True]
+    ).reset_index(drop=True)
+
+    runs_df.to_csv(ckpt_dir / "multiseed_runs.csv", index=False)
+    summary_df.to_csv(ckpt_dir / "multiseed_summary.csv", index=False)
+    with open(ckpt_dir / "multiseed_results.json", "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "split_name": split_name,
+                "top_combos": [c for c, _ in selected],
+                "seeds": [int(s) for s in seeds],
+                "num_epochs": num_epochs,
+                "patience": patience,
+                "class_weight_power": class_weight_power,
+                "label_smoothing": label_smoothing,
+                "runs": run_rows,
+                "summary": summary_rows,
+            },
+            f,
+            indent=2,
+        )
+    return runs_df, summary_df

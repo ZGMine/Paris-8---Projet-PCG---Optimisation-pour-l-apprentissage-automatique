@@ -27,8 +27,8 @@ class SimpleGatedHybridClassifier(nn.Module):
         ssm_stem_channels: int = 6,
         ssm_d_model: int = 8,
         ssm_d_state: int = 8,
-        cnn_channels: tuple[int, int, int] = (4, 8, 12),
-        gate_hidden: int = 8,
+        cnn_channels: tuple[int, int, int] = (4, 6, 10),
+        gate_hidden: int = 6,
         dropout: float = 0.10,
         modality_dropout: float = 0.15,
     ):

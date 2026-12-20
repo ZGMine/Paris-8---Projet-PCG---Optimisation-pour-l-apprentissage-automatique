@@ -1,5 +1,7 @@
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
+import torchaudio.transforms as T
 
 
 def _infer_valid_raw_lengths(x_raw: torch.Tensor) -> torch.Tensor:
@@ -12,6 +14,91 @@ def _infer_valid_raw_lengths(x_raw: torch.Tensor) -> torch.Tensor:
     has_signal = non_zero.any(dim=-1, keepdim=True)
     last_idx = (non_zero.long() * (idx + 1)).max(dim=-1, keepdim=True).values
     return torch.where(has_signal, last_idx, torch.full_like(last_idx, x_raw.size(-1)))
+
+
+class PhysiologicalBandEnvelope1D(nn.Module):
+    """
+    Zero-parameter 1D physiological PCG band-envelope frontend computed inside forward()
+    from raw [B, 1, L_raw] waveforms (leaving PCGDataset raw audio untouched):
+      - Masked per-recording waveform standardization (invariant to microphone gain)
+      - `n_bands` log-power physiological cardiac sub-bands (20-800 Hz: S1/S2 tones + murmurs)
+      - 4 time-domain 1D envelope channels per frame (mean, RMS, peak abs, 1st-diff RMS)
+      - Masked per-recording channel standardization over valid (non-padded) frames
+    """
+    def __init__(
+        self,
+        sample_rate: int = 2000,
+        n_fft: int = 128,
+        hop_length: int = 32,
+        n_bands: int = 8,
+        f_min: float = 20.0,
+        f_max: float = 800.0,
+    ):
+        super().__init__()
+        self.hop_length = hop_length
+        self.n_bands = n_bands
+        self.out_channels = n_bands + 4
+        self.band_spec = T.MelSpectrogram(
+            sample_rate=sample_rate,
+            n_fft=n_fft,
+            hop_length=hop_length,
+            n_mels=n_bands,
+            f_min=f_min,
+            f_max=f_max,
+            power=2.0,
+        )
+
+    def _frame_windows(self, sig_1d: torch.Tensor, num_frames: int) -> torch.Tensor:
+        # sig_1d: [B, L_raw] -> returns [B, num_frames, hop_length]
+        L = sig_1d.size(-1)
+        needed = num_frames * self.hop_length
+        pad_left = self.hop_length // 2
+        pad_right = max(0, needed - L - pad_left)
+        padded = F.pad(sig_1d, (pad_left, pad_right))
+        if padded.size(-1) < needed:
+            padded = F.pad(padded, (0, needed - padded.size(-1)))
+        return padded.unfold(dimension=-1, size=self.hop_length, step=self.hop_length)[:, :num_frames, :]
+
+    def forward(self, x_raw: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        valid_raw = _infer_valid_raw_lengths(x_raw)  # [B, 1]
+
+        with torch.amp.autocast(device_type=x_raw.device.type, enabled=False):
+            wav = x_raw.squeeze(1).float()  # [B, L_raw]
+            L = wav.size(-1)
+            s_idx = torch.arange(L, device=x_raw.device).unsqueeze(0)
+            s_mask = (s_idx < valid_raw).float()  # [B, L_raw]
+            n_valid = s_mask.sum(dim=-1, keepdim=True).clamp(min=1.0)
+            w_mean = (wav * s_mask).sum(dim=-1, keepdim=True) / n_valid
+            w_var = (((wav - w_mean) * s_mask) ** 2).sum(dim=-1, keepdim=True) / n_valid
+            wav_norm = ((wav - w_mean) / torch.sqrt(w_var + 1e-6)) * s_mask
+
+            band_pow = self.band_spec(wav_norm)              # [B, n_bands, T]
+            band_log = torch.log(band_pow.clamp(min=1e-10))  # [B, n_bands, T]
+            num_frames = band_log.size(-1)
+
+            win = self._frame_windows(wav_norm, num_frames)  # [B, T, hop]
+            diff = F.pad(wav_norm[:, 1:] - wav_norm[:, :-1], (1, 0)) * s_mask
+            dwin = self._frame_windows(diff, num_frames)     # [B, T, hop]
+
+            env_mean = win.mean(dim=-1)
+            env_rms = torch.sqrt((win ** 2).mean(dim=-1) + 1e-8)
+            env_peak = win.abs().amax(dim=-1)
+            env_diff_rms = torch.sqrt((dwin ** 2).mean(dim=-1) + 1e-8)
+            time_env = torch.stack([env_mean, env_rms, env_peak, env_diff_rms], dim=1)  # [B, 4, T]
+
+            feat = torch.cat([band_log, time_env], dim=1)    # [B, n_bands + 4, T]
+
+            valid_frames = (torch.div(valid_raw - 1, self.hop_length, rounding_mode="floor") + 1).clamp(1, num_frames)
+            f_idx = torch.arange(num_frames, device=x_raw.device).unsqueeze(0)
+            valid_mask = f_idx < valid_frames                # [B, T]
+
+            m = valid_mask.unsqueeze(1).float()              # [B, 1, T]
+            denom = m.sum(dim=-1, keepdim=True).clamp(min=1.0)
+            f_mean = (feat * m).sum(dim=-1, keepdim=True) / denom
+            f_var = (((feat - f_mean) * m) ** 2).sum(dim=-1, keepdim=True) / denom
+            feat = ((feat - f_mean) / torch.sqrt(f_var + 1e-5)) * m
+
+        return feat, valid_mask
 
 
 class MinimalRealSSM(nn.Module):
@@ -58,11 +145,11 @@ class MinimalRealSSM(nn.Module):
 
 class SimpleSSMClassifier(nn.Module):
     """
-    Micro 1D raw-waveform SSM classifier (830 parameters, 4 layers):
-      Layer 1: Conv1d(1 -> 6, k=15, s=8) + BN + GELU
-      Layer 2: Conv1d(6 -> 8, k=7, s=4) + BN + GELU
-      Layer 3: Pre-LayerNorm + MinimalRealSSM(8, 8) + GELU + Linear(8 -> 8) + Residual
-      Layer 4: Masked Mean+Max Temporal Pooling -> LayerNorm(16) -> Linear(16 -> 2)
+    Micro 1D SSM classifier (674 parameters with 1D Physiological Band Envelope):
+      Frontend: PhysiologicalBandEnvelope1D (0 trainable params, 12 1D channels @ 62.5 Hz)
+      Layer 1: Conv1d(12 -> 8, k=3, p=1) + LayerNorm(8) + GELU
+      Layer 2: Pre-LayerNorm + MinimalRealSSM(8, 8) + GELU + Linear(8 -> 8) + Residual
+      Layer 3: Masked Mean+Max Temporal Pooling -> LayerNorm(16) -> Linear(16 -> 2)
     """
     def __init__(
         self,
@@ -71,25 +158,44 @@ class SimpleSSMClassifier(nn.Module):
         d_model: int = 8,
         d_state: int = 8,
         dropout: float = 0.10,
+        use_band_envelope: bool = True,
+        sample_rate: int = 2000,
+        n_bands: int = 8,
     ):
         super().__init__()
+        self.use_band_envelope = use_band_envelope
         self.config = {
             "num_classes": num_classes,
             "stem_channels": stem_channels,
             "d_model": d_model,
             "d_state": d_state,
             "dropout": dropout,
+            "use_band_envelope": use_band_envelope,
+            "sample_rate": sample_rate,
+            "n_bands": n_bands,
         }
         self.feat_dim = d_model * 2
 
-        self.stem = nn.Sequential(
-            nn.Conv1d(1, stem_channels, kernel_size=15, stride=8, padding=7),
-            nn.BatchNorm1d(stem_channels),
-            nn.GELU(),
-            nn.Conv1d(stem_channels, d_model, kernel_size=7, stride=4, padding=3),
-            nn.BatchNorm1d(d_model),
-            nn.GELU(),
-        )
+        if use_band_envelope:
+            self.envelope = PhysiologicalBandEnvelope1D(
+                sample_rate=sample_rate,
+                hop_length=32,
+                n_bands=n_bands,
+            )
+            self.stem_conv = nn.Conv1d(self.envelope.out_channels, d_model, kernel_size=3, padding=1)
+            self.stem_norm = nn.LayerNorm(d_model)
+            self.stem_act = nn.GELU()
+            self.stem = None
+        else:
+            self.envelope = None
+            self.stem = nn.Sequential(
+                nn.Conv1d(1, stem_channels, kernel_size=15, stride=8, padding=7),
+                nn.BatchNorm1d(stem_channels),
+                nn.GELU(),
+                nn.Conv1d(stem_channels, d_model, kernel_size=7, stride=4, padding=3),
+                nn.BatchNorm1d(d_model),
+                nn.GELU(),
+            )
 
         self.ssm_norm = nn.LayerNorm(d_model)
         self.ssm = MinimalRealSSM(d_model=d_model, d_state=d_state)
@@ -103,23 +209,29 @@ class SimpleSSMClassifier(nn.Module):
 
     def extract_features_and_logits(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         # x: [B, 1, L_raw]
-        valid_raw = _infer_valid_raw_lengths(x)
-        l1 = torch.div(valid_raw - 1, 8, rounding_mode="floor") + 1
-        l2 = torch.div(l1 - 1, 4, rounding_mode="floor") + 1
+        if self.use_band_envelope:
+            env_feat, valid_mask = self.envelope(x)  # [B, 12, T], [B, T]
+            mask = valid_mask.unsqueeze(1)           # [B, 1, T]
+            mask_f = mask.float()
+            h = self.stem_conv(env_feat) * mask_f
+            h = self.stem_act(self.stem_norm(h.transpose(1, 2)).transpose(1, 2)) * mask_f
+        else:
+            valid_raw = _infer_valid_raw_lengths(x)
+            l1 = torch.div(valid_raw - 1, 8, rounding_mode="floor") + 1
+            l2 = torch.div(l1 - 1, 4, rounding_mode="floor") + 1
+            h = self.stem(x)  # [B, d_model, L_2]
+            t_len = h.size(-1)
+            valid_l2 = l2.clamp(1, t_len)
+            mask = (torch.arange(t_len, device=x.device).unsqueeze(0) < valid_l2).unsqueeze(1)
+            mask_f = mask.float()
 
-        h = self.stem(x)  # [B, d_model, L_2]
-        t_len = h.size(-1)
-        valid_l2 = l2.clamp(1, t_len)
-        mask = (torch.arange(t_len, device=x.device).unsqueeze(0) < valid_l2).unsqueeze(1)  # [B, 1, L_2]
-
-        # Single MinimalRealSSM residual block
-        h_norm = self.ssm_norm(h.transpose(1, 2)).transpose(1, 2)
+        # Single untouched MinimalRealSSM residual block
+        h_norm = self.ssm_norm(h.transpose(1, 2)).transpose(1, 2) * mask_f
         y = self.ssm_act(self.ssm(h_norm))
         y = self.ssm_drop(self.ssm_proj(y.transpose(1, 2)).transpose(1, 2))
-        h = h + y
+        h = (h + y) * mask_f
 
         # Masked Mean + Masked Max pooling over valid (non-padded) timesteps
-        mask_f = mask.float()
         h_mean = (h * mask_f).sum(dim=-1) / mask_f.sum(dim=-1).clamp(min=1.0)
         h_max = h.masked_fill(~mask, -1e4).max(dim=-1).values
         feat = self.head_norm(torch.cat([h_mean, h_max], dim=-1))  # [B, 2*d_model]
@@ -134,7 +246,10 @@ class SimpleSSMClassifier(nn.Module):
     def from_checkpoint(cls, checkpoint_path, device=None):
         map_location = device if device is not None else "cpu"
         ckpt = torch.load(checkpoint_path, map_location=map_location, weights_only=True)
-        model = cls(**ckpt["model_config"])
+        cfg = dict(ckpt["model_config"])
+        if "use_band_envelope" not in cfg:
+            cfg["use_band_envelope"] = "stem_conv.weight" in ckpt["model_state_dict"]
+        model = cls(**cfg)
         if device is not None:
             model = model.to(device)
         model.load_state_dict(ckpt["model_state_dict"])
@@ -186,12 +301,6 @@ class StackedSimpleSSMClassifier(nn.Module):
     """
     Stacking / Gated ensemble over multiple SimpleSSMClassifier experts
     (e.g., 6 single-subset models a..f + 5 hard-group models).
-
-    - meta_type="linear": concatenates all experts' logits [B, M * C] and applies
-      a learned nn.Linear(M * C, C) to weight experts & correct class-prior bias.
-    - meta_type="gated": learns an input-dependent router over the experts' logits
-      to assign per-sample relevance weights softmax(gate(logits)) -> [B, M],
-      then combines expert logits with those sample-specific weights (+ learnable bias).
     """
     def __init__(
         self,
@@ -234,20 +343,14 @@ class StackedSimpleSSMClassifier(nn.Module):
                 p.requires_grad = False
 
     def extract_expert_logits(self, x: torch.Tensor) -> torch.Tensor:
-        """Runs all base experts and returns stacked logits of shape [B, M, C]."""
         expert_logits = []
         for model in self.models:
             model.eval()
             with torch.no_grad():
                 expert_logits.append(model(x))
-        return torch.stack(expert_logits, dim=1)  # [B, M, C]
+        return torch.stack(expert_logits, dim=1)
 
     def combine_logits(self, expert_logits: torch.Tensor, expert_dropout: float = 0.0) -> torch.Tensor:
-        """
-        Combines precomputed [B, M, C] expert logits into final [B, C] logits.
-        Optionally drops random experts during meta-training to prevent collapsing
-        onto a single expert.
-        """
         if self.training and expert_dropout > 0.0:
             keep_prob = 1.0 - expert_dropout
             mask = (torch.rand(expert_logits.size(0), self.num_models, 1, device=expert_logits.device) < keep_prob).float()
@@ -255,12 +358,12 @@ class StackedSimpleSSMClassifier(nn.Module):
             mask = torch.where(all_zero, torch.ones_like(mask), mask)
             expert_logits = expert_logits * mask / keep_prob
 
-        flat = expert_logits.reshape(expert_logits.size(0), -1)  # [B, M * C]
+        flat = expert_logits.reshape(expert_logits.size(0), -1)
         if self.meta_type == "linear":
             return self.meta(flat)
 
-        weights = torch.softmax(self.gate(flat), dim=-1)  # [B, M]
-        weighted_logits = (expert_logits * weights.unsqueeze(-1)).sum(dim=1)  # [B, C]
+        weights = torch.softmax(self.gate(flat), dim=-1)
+        weighted_logits = (expert_logits * weights.unsqueeze(-1)).sum(dim=1)
         return weighted_logits + self.out_bias
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:

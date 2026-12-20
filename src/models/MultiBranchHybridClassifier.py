@@ -34,10 +34,10 @@ COMBO_BRANCHES: dict[str, list[str]] = {
 class MultiBranchGatedHybridClassifier(nn.Module):
     """
     Micro-scale flexible K-branch multimodal gated hybrid supporting any combination of:
-      - "ssm_raw":     SimpleSSMClassifier (830 params, 1D raw-waveform real SSM)
-      - "cnn_mfcc":    Simple2DCNNClassifier (1,436 params, 2D-CNN on MFCC + deltas)
-      - "cnn_log_mel": Simple2DCNNClassifier (1,436 params, 2D-CNN on Log-Mel + deltas)
-      - "cnn_mel":     Simple2DCNNClassifier (1,436 params, 2D-CNN on Mel spectrogram + deltas)
+      - "ssm_raw":     SimpleSSMClassifier (674 params, 1D physiological band-envelope + real SSM)
+      - "cnn_mfcc":    Simple2DCNNClassifier (1,012 params, 2D-CNN on MFCC + deltas)
+      - "cnn_log_mel": Simple2DCNNClassifier (1,012 params, 2D-CNN on Log-Mel + deltas)
+      - "cnn_mel":     Simple2DCNNClassifier (1,012 params, 2D-CNN on Mel spectrogram + deltas)
 
     For single-branch baselines (K = 1), the gated router is omitted completely (0 router
     parameters) so every single-branch model is evaluated purely on its own backbone.
@@ -59,8 +59,10 @@ class MultiBranchGatedHybridClassifier(nn.Module):
         ssm_stem_channels: int = 6,
         ssm_d_model: int = 8,
         ssm_d_state: int = 8,
-        cnn_channels: tuple[int, int, int] = (4, 8, 12),
-        gate_hidden: int = 8,
+        ssm_use_band_envelope: bool = True,
+        ssm_n_bands: int = 8,
+        cnn_channels: tuple[int, int, int] = (4, 6, 10),
+        gate_hidden: int = 6,
         dropout: float = 0.10,
         modality_dropout: float = 0.15,
         use_router_for_single_branch: bool = False,
@@ -92,6 +94,8 @@ class MultiBranchGatedHybridClassifier(nn.Module):
             "ssm_stem_channels": ssm_stem_channels,
             "ssm_d_model": ssm_d_model,
             "ssm_d_state": ssm_d_state,
+            "ssm_use_band_envelope": ssm_use_band_envelope,
+            "ssm_n_bands": ssm_n_bands,
             "cnn_channels": list(cnn_channels),
             "gate_hidden": gate_hidden,
             "dropout": dropout,
@@ -109,6 +113,9 @@ class MultiBranchGatedHybridClassifier(nn.Module):
                     d_model=ssm_d_model,
                     d_state=ssm_d_state,
                     dropout=min(dropout, 0.15),
+                    use_band_envelope=ssm_use_band_envelope,
+                    sample_rate=sample_rate,
+                    n_bands=ssm_n_bands,
                 )
             else:
                 tr_type = b.removeprefix("cnn_")  # "mfcc", "log_mel", or "mel"
@@ -232,6 +239,8 @@ class MultiBranchGatedHybridClassifier(nn.Module):
         cfg["cnn_channels"] = tuple(cfg["cnn_channels"])
         if "use_router_for_single_branch" not in cfg:
             cfg["use_router_for_single_branch"] = "router_fc.0.weight" in ckpt["model_state_dict"]
+        if "ssm_use_band_envelope" not in cfg:
+            cfg["ssm_use_band_envelope"] = "branches.ssm_raw.stem_conv.weight" in ckpt["model_state_dict"]
         model = cls(**cfg)
         if device is not None:
             model = model.to(device)

@@ -5,6 +5,7 @@ Modèles utilisés pour la classification PCG
 from .SimpleSSMClassifier import (
     BaggedSimpleSSMClassifier,
     MinimalRealSSM,
+    PhysiologicalBandEnvelope1D,
     SimpleSSMClassifier,
     StackedSimpleSSMClassifier,
 )
@@ -25,6 +26,7 @@ __all__ = [
     "COMBO_BRANCHES",
     "MinimalRealSSM",
     "MultiBranchGatedHybridClassifier",
+    "PhysiologicalBandEnvelope1D",
     "Selectable2DTransform",
     "Simple2DCNNClassifier",
     "SimpleGatedHybridClassifier",

@@ -1,7 +1,9 @@
 split,n_train,n_dev,n_test,best_epoch,train_acc (%),train_MAcc (%),dev_acc (%),dev_MAcc (%),dev_Se (%),dev_Sp (%),test_acc (%),test_MAcc (%),test_Se (%),test_Sp (%),checkpoint,status
-80_20_dev,2592,648,0,25,96.33,97.07,91.67,90.05,87.4,92.71,,,,,checkpoints/multibranch_splits/best_ssm_all_3_80_20_dev.pt,ok
-70_30_dev,2268,972,0,13,92.99,93.62,89.51,88.39,86.53,90.24,,,,,checkpoints/multibranch_splits/best_ssm_all_3_70_30_dev.pt,ok
-70_15_15_split,2268,486,486,30,95.02,96.85,88.68,88.84,89.11,88.57,90.12,90.99,92.39,89.59,checkpoints/multibranch_splits/best_ssm_all_3_70_15_15_split.pt,ok
-80_10_10_split,2592,324,324,27,96.03,96.26,90.12,90.9,92.19,89.62,91.67,89.41,85.71,93.1,checkpoints/multibranch_splits/best_ssm_all_3_80_10_10_split.pt,ok
-90_5_5_split,2917,162,161,7,90.68,90.44,93.21,91.97,90.0,93.94,91.93,91.44,90.62,92.25,checkpoints/multibranch_splits/best_ssm_all_3_90_5_5_split.pt,ok
-60_20_20_split,1944,648,648,17,91.31,92.95,88.89,90.84,94.24,87.43,86.73,86.39,85.83,86.95,checkpoints/multibranch_splits/best_ssm_all_3_60_20_20_split.pt,ok
+80_20_dev,2592,648,0,4,80.29,85.23,79.94,83.22,88.81,77.63,,,,,checkpoints/multibranch_splits/best_ssm_raw_80_20_dev.pt,ok
+70_30_dev,2269,971,0,12,86.07,87.74,84.96,86.44,88.94,83.94,,,,,checkpoints/multibranch_splits/best_ssm_raw_70_30_dev.pt,ok
+70_15_15_split,2266,487,487,12,87.91,87.61,83.98,81.39,77.0,85.79,82.14,78.38,72.0,84.75,checkpoints/multibranch_splits/best_ssm_raw_70_15_15_split.pt,ok
+75_10_15_split,2429,324,487,15,85.01,87.6,84.88,87.66,92.31,83.01,81.31,82.68,85.0,80.36,checkpoints/multibranch_splits/best_ssm_raw_75_10_15_split.pt,ok
+80_10_10_split,2592,324,324,12,85.73,88.17,82.1,84.19,87.69,80.69,83.33,86.12,90.77,81.47,checkpoints/multibranch_splits/best_ssm_raw_80_10_10_split.pt,ok
+85_5_10_split,2754,162,324,15,85.22,88.15,86.42,86.96,87.88,86.05,83.33,86.69,92.31,81.08,checkpoints/multibranch_splits/best_ssm_raw_85_5_10_split.pt,ok
+90_5_5_split,2916,162,162,7,86.11,84.58,85.8,86.58,87.88,85.27,86.42,84.71,81.82,87.6,checkpoints/multibranch_splits/best_ssm_raw_90_5_5_split.pt,ok
+60_20_20_split,1944,648,648,15,89.3,89.63,85.65,84.88,83.58,86.19,85.96,83.7,79.85,87.55,checkpoints/multibranch_splits/best_ssm_raw_60_20_20_split.pt,ok

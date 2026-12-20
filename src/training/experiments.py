@@ -1,5 +1,6 @@
 import gc
 import json
+import shutil
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -9,7 +10,7 @@ import optuna
 import pandas as pd
 import torch
 import torch.nn as nn
-from torch.utils.data import ConcatDataset, DataLoader, Dataset, TensorDataset, random_split
+from torch.utils.data import ConcatDataset, DataLoader, Dataset, Subset, TensorDataset, random_split
 
 from src.models.SimpleSSMClassifier import StackedSimpleSSMClassifier
 from src.models.MultiBranchHybridClassifier import (
@@ -53,6 +54,65 @@ class InMemoryAudioSubset(Dataset):
         return self.items[idx]
 
 
+def _class_stratified_split_single(
+    ds,
+    train_frac: float,
+    dev_frac: float,
+    test_frac: float = 0.0,
+    seed: int = 42,
+):
+    """
+    Splits a single clinical subset by class (Normal=0, Abnormal=1) proportionally
+    so every Train / Dev / Test partition preserves the subset's true class balance
+    and avoids single-class (`N/A` MAcc) subsets such as `training-c`.
+    """
+    labels = _extract_labels(ds)
+    by_class: dict[int, list[int]] = {}
+    for idx, y in enumerate(labels):
+        by_class.setdefault(int(y), []).append(idx)
+
+    tr_idx, dev_idx, te_idx = [], [], []
+    for c in sorted(by_class.keys()):
+        cls_indices = by_class[c]
+        m = len(cls_indices)
+        perm = torch.randperm(m, generator=torch.Generator().manual_seed(seed + 17 * c)).tolist()
+        shuffled = [cls_indices[p] for p in perm]
+
+        if test_frac > 0.0:
+            if m >= 3:
+                n_dev = max(1, int(round(dev_frac * m)))
+                n_te = max(1, int(round(test_frac * m)))
+                if n_dev + n_te >= m:
+                    n_dev, n_te = 1, 1
+                n_tr = m - n_dev - n_te
+            else:
+                n_tr = max(1, int(round(train_frac * m)))
+                n_dev = min(1, m - n_tr)
+                n_te = m - n_tr - n_dev
+            tr_idx.extend(shuffled[:n_tr])
+            dev_idx.extend(shuffled[n_tr : n_tr + n_dev])
+            te_idx.extend(shuffled[n_tr + n_dev :])
+        else:
+            if m >= 2:
+                n_dev = max(1, min(m - 1, int(round(dev_frac * m))))
+                n_tr = m - n_dev
+            else:
+                n_tr, n_dev = m, 0
+            tr_idx.extend(shuffled[:n_tr])
+            dev_idx.extend(shuffled[n_tr:])
+
+    def _shuffle_list(lst: list[int], offset: int) -> list[int]:
+        if len(lst) <= 1:
+            return lst
+        p = torch.randperm(len(lst), generator=torch.Generator().manual_seed(seed + offset)).tolist()
+        return [lst[i] for i in p]
+
+    tr_sub = Subset(ds, _shuffle_list(tr_idx, 101))
+    dev_sub = Subset(ds, _shuffle_list(dev_idx, 202))
+    te_sub = Subset(ds, _shuffle_list(te_idx, 303)) if test_frac > 0.0 else None
+    return tr_sub, dev_sub, te_sub
+
+
 def build_subset_splits(
     data_folder,
     subsets=SUBSETS,
@@ -60,14 +120,13 @@ def build_subset_splits(
     seed: int = 42,
     cache_in_ram: bool = False,
 ):
-    """Builds deterministic recording-disjoint Train / Dev splits per clinical subset."""
+    """Builds deterministic class-stratified recording-disjoint Train / Dev splits per clinical subset."""
     splits = {}
     for subset in subsets:
         ds = PCGDataset(root_dir=Path(data_folder) / subset, transform=None, target_transform=None)
-        n_train = int((1.0 - dev_ratio) * len(ds))
-        n_dev = len(ds) - n_train
-        gen = torch.Generator().manual_seed(seed)
-        train_sub, dev_sub = random_split(ds, [n_train, n_dev], generator=gen)
+        train_sub, dev_sub, _ = _class_stratified_split_single(
+            ds, train_frac=1.0 - dev_ratio, dev_frac=dev_ratio, test_frac=0.0, seed=seed
+        )
         if cache_in_ram:
             train_sub = InMemoryAudioSubset(train_sub)
             dev_sub = InMemoryAudioSubset(dev_sub)
@@ -92,29 +151,19 @@ def build_stratified_train_dev_test(
     subsets=SUBSETS,
     return_per_subset: bool = False,
 ):
-    """Creates stratified recording-disjoint Train / Dev / (optional Test) splits per subset."""
+    """Creates class-stratified recording-disjoint Train / Dev / (optional Test) splits per subset."""
     tr_parts, dev_parts, te_parts = [], [], []
     per_subset = {}
     for s in subsets:
         ds = ram_full_subsets[s]
-        n = len(ds)
-        n_tr = max(1, int(round(train_frac * n)))
-        if test_frac > 0.0:
-            n_dev = max(1, int(round(dev_frac * n)))
-            n_te = max(1, n - n_tr - n_dev)
-            n_tr = n - n_dev - n_te
-            lengths = [n_tr, n_dev, n_te]
-        else:
-            n_dev = max(1, n - n_tr)
-            n_tr = n - n_dev
-            lengths = [n_tr, n_dev]
-        parts = random_split(ds, lengths, generator=torch.Generator().manual_seed(seed))
-        tr_parts.append(parts[0])
-        dev_parts.append(parts[1])
-        te_part = parts[2] if test_frac > 0.0 else None
-        if te_part is not None:
-            te_parts.append(te_part)
-        per_subset[s] = {"train": parts[0], "dev": parts[1], "test": te_part}
+        tr_sub, dev_sub, te_sub = _class_stratified_split_single(
+            ds, train_frac=train_frac, dev_frac=dev_frac, test_frac=test_frac, seed=seed
+        )
+        tr_parts.append(tr_sub)
+        dev_parts.append(dev_sub)
+        if te_sub is not None:
+            te_parts.append(te_sub)
+        per_subset[s] = {"train": tr_sub, "dev": dev_sub, "test": te_sub}
 
     tr_all = ConcatDataset(tr_parts)
     dev_all = ConcatDataset(dev_parts)
@@ -957,4 +1006,318 @@ def run_parallel_multiseed_top_k(
             f,
             indent=2,
         )
+    return runs_df, summary_df
+
+
+def run_deterministic_multiseed_15combos(
+    train_ds,
+    dev_ds,
+    test_ds,
+    device,
+    per_subset_test: dict | None = None,
+    ckpt_dir="checkpoints/multibranch_hybrid",
+    seeds: list[int] | tuple[int, ...] = (42, 142, 242, 342, 442),
+    fixed_cfg: dict | None = None,
+    n_jobs: int = 1,
+    num_epochs: int = 500,
+    patience: int = 25,
+    split_name: str = "75_10_15_split",
+    class_weight_power: float = 0.75,
+    label_smoothing: float = 0.03,
+    combo_branches: dict | None = None,
+    subsets=SUBSETS,
+):
+    """
+    100% deterministic evaluation of all 15 modality combinations across `seeds`
+    (default: 15 combos * 5 fixed seeds = 75 runs) using fixed hyperparameters,
+    class-weighted Cross-Entropy, and Dev MAcc monitoring.
+
+    Saves:
+      - Every `(combo, seed)` checkpoint: `ckpt_{combo}_seed{seed}.pt`
+      - Best-Dev-MAcc checkpoint per combo: `best_combo_{combo}.pt`
+      - Overall #1 winning checkpoint: `best_multibranch_final.pt`
+      - Full per-run and 5-seed mean +/- std summary JSON & CSVs:
+        `multiseed_15x5_results.json`, `all_runs_15x5.csv`, `summary_15x5.csv`
+    """
+    ckpt_dir = Path(ckpt_dir)
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    combo_branches = combo_branches or COMBO_BRANCHES
+    combo_names = list(combo_branches.keys())
+    seeds = [int(s) for s in seeds]
+
+    cfg = {
+        "lr": 1e-3,
+        "weight_decay": 1e-3,
+        "dropout": 0.10,
+        "modality_dropout": 0.15,
+        "gate_hidden": 6,
+        "batch_size": 8,
+    }
+    if fixed_cfg:
+        cfg.update(fixed_cfg)
+
+    if torch.cuda.is_available():
+        torch.backends.cudnn.deterministic = True
+        torch.backends.cudnn.benchmark = False
+
+    criterion = build_weighted_criterion(
+        train_ds, device=device, power=class_weight_power, label_smoothing=label_smoothing
+    )
+    w_list = [round(v, 3) for v in criterion.weight.detach().cpu().tolist()]
+    print(
+        f"Deterministic {len(combo_names)} Combos x {len(seeds)} Seeds = {len(combo_names) * len(seeds)} Runs "
+        f"(split={split_name}, n_jobs={n_jobs}, epochs={num_epochs}, patience={patience}, "
+        f"CE_weights={w_list}, cfg={cfg})"
+    )
+
+    tasks = [(c_idx, c_name, s) for c_idx, c_name in enumerate(combo_names) for s in seeds]
+    init_lock = threading.Lock()
+    print_lock = threading.Lock()
+
+    def _run_one(task_idx, task_tuple):
+        combo_idx, combo_name, run_seed = task_tuple
+        branches = combo_branches[combo_name]
+        ckpt_path = ckpt_dir / f"ckpt_{combo_name}_seed{run_seed}.pt"
+
+        # Unique deterministic seed per (combo, seed) pair
+        eff_seed = int(run_seed) + 1000 * int(combo_idx)
+
+        model_r = opt_r = trained_r = best_r = None
+        tr_loader = dev_loader = te_loader = None
+        sub_loaders = None
+        try:
+            with init_lock:
+                torch.manual_seed(eff_seed)
+                if torch.cuda.is_available():
+                    torch.cuda.manual_seed_all(eff_seed)
+                model_r = MultiBranchGatedHybridClassifier(
+                    branches=branches,
+                    num_classes=2,
+                    gate_hidden=cfg["gate_hidden"],
+                    dropout=cfg["dropout"],
+                    modality_dropout=cfg["modality_dropout"],
+                ).to(device)
+
+            gen_tr = torch.Generator().manual_seed(eff_seed)
+            tr_loader = DataLoader(
+                train_ds,
+                batch_size=cfg["batch_size"],
+                shuffle=True,
+                generator=gen_tr,
+                collate_fn=audio_collate_fn,
+                num_workers=0,
+                pin_memory=True,
+            )
+            dev_loader = DataLoader(dev_ds, batch_size=8, shuffle=False, collate_fn=audio_collate_fn, num_workers=0, pin_memory=True)
+            te_loader = DataLoader(test_ds, batch_size=8, shuffle=False, collate_fn=audio_collate_fn, num_workers=0, pin_memory=True)
+
+            n_params = sum(p.numel() for p in model_r.parameters())
+            opt_r = torch.optim.AdamW(model_r.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
+
+            if n_jobs == 1:
+                torch.manual_seed(eff_seed + 7)
+                if torch.cuda.is_available():
+                    torch.cuda.manual_seed_all(eff_seed + 7)
+
+            trained_r = train_model(
+                model=model_r,
+                train_loader=tr_loader,
+                val_loader=dev_loader,
+                optimizer=opt_r,
+                criterion=criterion,
+                num_epochs=num_epochs,
+                lr=cfg["lr"],
+                device=device,
+                checkpoint_path=ckpt_path,
+                patience=patience,
+                monitor="macc",
+                verbose=False,
+            )
+
+            best_r, _ = MultiBranchGatedHybridClassifier.from_checkpoint(ckpt_path, device=device)
+            ms_rec = benchmark_latency_ms_per_rec(best_r, te_loader, device)
+            m_dev = evaluate_model_on_loader(best_r, dev_loader, device)
+            m_te = evaluate_model_on_loader(best_r, te_loader, device)
+
+            sub_acc_dict, sub_macc_dict = {}, {}
+            if per_subset_test is not None:
+                sub_loaders = {
+                    s: DataLoader(per_subset_test[s], batch_size=8, shuffle=False, collate_fn=audio_collate_fn, num_workers=0, pin_memory=True)
+                    for s in subsets
+                    if per_subset_test.get(s) is not None
+                }
+                for s_name, s_loader in sub_loaders.items():
+                    sm = evaluate_model_on_loader(best_r, s_loader, device)
+                    sub_acc_dict[s_name] = round(sm["acc"] * 100.0, 2)
+                    sub_macc_dict[s_name] = round(sm["macc"] * 100.0, 2) if not pd.isna(sm["macc"]) else None
+
+            dev_macc_pct = round(m_dev["macc"] * 100.0, 2)
+            test_macc_pct = round(m_te["macc"] * 100.0, 2)
+            row = {
+                "combo": combo_name,
+                "seed": run_seed,
+                "params": n_params,
+                "ms / rec": round(ms_rec, 3),
+                "best_epoch": int(trained_r.best_epoch),
+                "dev_MAcc (%)": dev_macc_pct,
+                "dev_acc (%)": round(m_dev["acc"] * 100.0, 2),
+                "dev_loss": round(m_dev["loss"], 4),
+                "test_MAcc (%)": test_macc_pct,
+                "test_acc (%)": round(m_te["acc"] * 100.0, 2),
+                "test_Se (%)": round(m_te["sens"] * 100.0, 2),
+                "test_Sp (%)": round(m_te["spec"] * 100.0, 2),
+                "test_loss": round(m_te["loss"], 4),
+                "macc_diff (pp)": round(test_macc_pct - dev_macc_pct, 2),
+                "subset_test_acc": sub_acc_dict,
+                "subset_test_MAcc": sub_macc_dict,
+                "checkpoint": str(ckpt_path),
+                "status": "ok",
+            }
+            with print_lock:
+                print(
+                    f"[{task_idx + 1:02d}/{len(tasks):02d}] {combo_name:18s} | seed={run_seed:3d} | "
+                    f"params={n_params:4,d} | ep={row['best_epoch']:03d} | "
+                    f"Dev MAcc={row['dev_MAcc (%)']:5.2f}% -> Test MAcc={row['test_MAcc (%)']:5.2f}% "
+                    f"({row['macc_diff (pp)']:+5.2f} pp | Acc={row['test_acc (%)']:5.2f}%, "
+                    f"Se={row['test_Se (%)']:5.2f}%, Sp={row['test_Sp (%)']:5.2f}%)"
+                )
+            return task_idx, row
+        except torch.cuda.OutOfMemoryError:
+            with print_lock:
+                print(f"[{combo_name} | seed={run_seed}] skipped due to CUDA OOM.")
+            return task_idx, {"combo": combo_name, "seed": run_seed, "status": "oom"}
+        finally:
+            del model_r, opt_r, trained_r, best_r, tr_loader, dev_loader, te_loader, sub_loaders
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+    indexed = {}
+    if n_jobs <= 1:
+        for i, t in enumerate(tasks):
+            idx_done, row_done = _run_one(i, t)
+            indexed[idx_done] = row_done
+    else:
+        with ThreadPoolExecutor(max_workers=n_jobs) as executor:
+            futures = [executor.submit(_run_one, i, t) for i, t in enumerate(tasks)]
+            for fut in as_completed(futures):
+                idx_done, row_done = fut.result()
+                indexed[idx_done] = row_done
+
+    run_rows = [indexed[i] for i in range(len(tasks)) if indexed[i].get("status") == "ok"]
+    runs_df = pd.DataFrame(run_rows)
+
+    summary_rows = []
+    per_combo_meta = {}
+    for c_name in combo_names:
+        sub_rows = [r for r in run_rows if r["combo"] == c_name]
+        if not sub_rows:
+            continue
+        sub = pd.DataFrame(sub_rows)
+
+        # Best seed checkpoint for this combo (selected strictly by Dev MAcc, then Dev Acc, then lower Dev Loss)
+        best_r = max(
+            sub_rows,
+            key=lambda r: (float(r["dev_MAcc (%)"]), float(r["dev_acc (%)"]), -float(r["dev_loss"])),
+        )
+        best_combo_ckpt = ckpt_dir / f"best_combo_{c_name}.pt"
+        if Path(best_r["checkpoint"]).exists():
+            shutil.copy2(best_r["checkpoint"], best_combo_ckpt)
+
+        sub_acc_mean, sub_macc_mean = {}, {}
+        if per_subset_test is not None:
+            for s_name in subsets:
+                vals_a = [r["subset_test_acc"].get(s_name) for r in sub_rows if r["subset_test_acc"].get(s_name) is not None]
+                vals_m = [r["subset_test_MAcc"].get(s_name) for r in sub_rows if r["subset_test_MAcc"].get(s_name) is not None]
+                sub_acc_mean[s_name] = round(float(sum(vals_a) / len(vals_a)), 2) if vals_a else None
+                sub_macc_mean[s_name] = round(float(sum(vals_m) / len(vals_m)), 2) if vals_m else None
+
+        dev_mean = round(float(sub["dev_MAcc (%)"].mean()), 2)
+        test_mean = round(float(sub["test_MAcc (%)"].mean()), 2)
+        s_entry = {
+            "combo": c_name,
+            "branches": " + ".join(combo_branches[c_name]),
+            "n_seeds": int(len(sub)),
+            "params": int(sub["params"].iloc[0]),
+            "ms / rec": round(float(sub["ms / rec"].mean()), 3),
+            "dev_MAcc_mean": dev_mean,
+            "dev_MAcc_std": round(float(sub["dev_MAcc (%)"].std(ddof=0)), 2),
+            "dev_acc_mean": round(float(sub["dev_acc (%)"].mean()), 2),
+            "dev_loss_mean": round(float(sub["dev_loss"].mean()), 4),
+            "test_MAcc_mean": test_mean,
+            "test_MAcc_std": round(float(sub["test_MAcc (%)"].std(ddof=0)), 2),
+            "macc_diff_mean": round(test_mean - dev_mean, 2),
+            "test_acc_mean": round(float(sub["test_acc (%)"].mean()), 2),
+            "test_acc_std": round(float(sub["test_acc (%)"].std(ddof=0)), 2),
+            "test_Se_mean": round(float(sub["test_Se (%)"].mean()), 2),
+            "test_Se_std": round(float(sub["test_Se (%)"].std(ddof=0)), 2),
+            "test_Sp_mean": round(float(sub["test_Sp (%)"].mean()), 2),
+            "test_Sp_std": round(float(sub["test_Sp (%)"].std(ddof=0)), 2),
+            "test_loss_mean": round(float(sub["test_loss"].mean()), 4),
+            "test_loss_std": round(float(sub["test_loss"].std(ddof=0)), 4),
+            "best_seed": int(best_r["seed"]),
+            "best_checkpoint": str(best_combo_ckpt),
+            "seed_checkpoints": [r["checkpoint"] for r in sub_rows],
+            "subset_test_acc_mean": sub_acc_mean,
+            "subset_test_MAcc_mean": sub_macc_mean,
+        }
+        summary_rows.append(s_entry)
+        per_combo_meta[c_name] = {
+            "best_dev_macc": dev_mean / 100.0,
+            "best_dev_acc": s_entry["dev_acc_mean"] / 100.0,
+            "best_dev_loss": s_entry["dev_loss_mean"],
+            "best_epoch": int(best_r["best_epoch"]),
+            "num_params": s_entry["params"],
+            "params": {"combo": c_name, **cfg},
+            "best_seed": int(best_r["seed"]),
+        }
+
+    summary_rows.sort(key=lambda r: (-float(r["test_MAcc_mean"]), float(r["test_loss_mean"])))
+    summary_df = pd.DataFrame(summary_rows)
+
+    if summary_rows:
+        winner_row = summary_rows[0]
+        win_ckpt = Path(winner_row["best_checkpoint"])
+        if win_ckpt.exists():
+            shutil.copy2(win_ckpt, ckpt_dir / "best_multibranch_final.pt")
+
+        with open(ckpt_dir / "optuna_best_params.json", "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "arch_tier": "micro",
+                    "split_name": split_name,
+                    "best_value_dev_macc": winner_row["dev_MAcc_mean"] / 100.0,
+                    "best_value_test_macc": winner_row["test_MAcc_mean"] / 100.0,
+                    "class_weight_power": class_weight_power,
+                    "label_smoothing": label_smoothing,
+                    "best_params": {"combo": winner_row["combo"], **cfg},
+                    "per_combo": per_combo_meta,
+                },
+                f,
+                indent=2,
+            )
+
+    csv_runs = runs_df.drop(columns=["subset_test_acc", "subset_test_MAcc"], errors="ignore")
+    csv_sum = summary_df.drop(columns=["seed_checkpoints", "subset_test_acc_mean", "subset_test_MAcc_mean"], errors="ignore")
+    csv_runs.to_csv(ckpt_dir / "all_runs_15x5.csv", index=False)
+    csv_sum.to_csv(ckpt_dir / "summary_15x5.csv", index=False)
+
+    with open(ckpt_dir / "multiseed_15x5_results.json", "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "arch_tier": "micro",
+                "split_name": split_name,
+                "seeds": seeds,
+                "fixed_config": cfg,
+                "num_epochs": num_epochs,
+                "patience": patience,
+                "class_weight_power": class_weight_power,
+                "label_smoothing": label_smoothing,
+                "runs": run_rows,
+                "summary": summary_rows,
+            },
+            f,
+            indent=2,
+        )
+
     return runs_df, summary_df

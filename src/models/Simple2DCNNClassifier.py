@@ -125,12 +125,12 @@ class Selectable2DTransform(nn.Module):
 
 class Simple2DCNNClassifier(nn.Module):
     """
-    Micro 2D-CNN classifier (1,436 parameters, 4 layers):
+    Micro 2D-CNN classifier (1,012 parameters, 4 layers):
       Frontend: Selectable2DTransform ("mfcc" | "log_mel" | "mel")
       Layer 1: Conv2d(C_in -> 4, k=3) + BN + GELU + MaxPool2d(2, 2)
-      Layer 2: Conv2d(4 -> 8, k=3) + BN + GELU + MaxPool2d(2, 2)
-      Layer 3: Conv2d(8 -> 12, k=3) + BN + GELU + MaxPool2d(2, 2)
-      Layer 4: Freq-Avg + Masked Mean+Max Time Pooling -> LayerNorm(24) -> Linear(24 -> 2)
+      Layer 2: Conv2d(4 -> 6, k=3) + BN + GELU + MaxPool2d(2, 2)
+      Layer 3: Conv2d(6 -> 10, k=3) + BN + GELU + MaxPool2d(2, 2)
+      Layer 4: Freq-Avg + Masked Mean+Max Time Pooling -> LayerNorm(20) -> Linear(20 -> 2)
     """
     def __init__(
         self,
@@ -141,7 +141,7 @@ class Simple2DCNNClassifier(nn.Module):
         hop_length: int = 64,
         n_bins: int = 40,
         use_deltas: bool = True,
-        channels: tuple[int, int, int] = (4, 8, 12),
+        channels: tuple[int, int, int] = (4, 6, 10),
         dropout: float = 0.15,
     ):
         super().__init__()

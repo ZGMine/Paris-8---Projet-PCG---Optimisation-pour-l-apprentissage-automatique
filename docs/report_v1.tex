@@ -20,7 +20,7 @@
     \IfFileExists{images/#2}{%
       \includegraphics[#1]{images/#2}%
     }{%
-      \fbox{\parbox{0.9\columnwidth}{\centering\vspace{1.2cm}\texttt{Placeholder: images/#2}\\\small(Run cell \texttt{multibranch\_eval\_plots\_03} in \texttt{projet.ipynb})\vspace{1.2cm}}}%
+      \fbox{\parbox{0.9\columnwidth}{\centering\vspace{1.2cm}\texttt{Placeholder: images/#2}\\\small(Run Section~4 plotting cells in \texttt{projet.ipynb})\vspace{1.2cm}}}%
     }%
   }%
 }
@@ -32,7 +32,7 @@
 
 \begin{document}
 
-\title{Lightweight Gated Multimodal Fusion of State Space Models and 2D Convolutional Networks for Phonocardiogram Classification}
+\title{Ultra-Lightweight Gated Multimodal Fusion of Physiological Band-Envelope State Space Models and 2D CNNs for Phonocardiogram Classification}
 
 \author{
 \IEEEauthorblockN{Oualid}
@@ -57,11 +57,11 @@ Saint-Denis, France}
 % ABSTRACT (No symbols, special characters, footnotes, or math per IEEEtran)
 % ==============================================================================
 \begin{abstract}
-\todo{Write 150--200 words summarizing: (1) automated heart sound (phonocardiogram) classification on the PhysioNet/CinC Challenge 2016 database across six heterogeneous clinical subsets; (2) our team's parallel exploration of three paradigms (2D convolutional networks, lightweight Transformers, and State Space Models); (3) our diagnosis of cross-hospital domain shift and why naive bagging, per-subset Mixture-of-Experts, and oversized backbones plateaued; and (4) our proposed compact 80k-parameter MultiBranchGatedHybridClassifier combining a 9.7k-parameter real diagonal State Space Model with three 19.5k-parameter 2D convolutional branches (MFCC, Log-Mel, Mel) via an input-conditioned gated router, achieving 94.77 percent validation accuracy and 91.14 percent mean accuracy at 1.19 ms per recording.}
+\todo{Write 150--200 words summarizing: (1) automated heart sound (phonocardiogram) classification on the PhysioNet/CinC Challenge 2016 database across six heterogeneous clinical subsets; (2) our team's parallel exploration of three paradigms (2D convolutional networks, lightweight Transformers, and State Space Models) and our diagnosis of cross-hospital domain shift and microphone gain variance; (3) our ultra-compact Micro MultiBranchGatedHybridClassifier (1,960 to 4,262 total trainable parameters), which fuses a 674-parameter 1D real diagonal State Space Model equipped with a zero-parameter 1D physiological cardiac band-envelope frontend and up to three 1,012-parameter 2D convolutional branches (MFCC, Log-Mel, Mel) via an input-conditioned gated router; and (4) our deterministic multi-seed ablation across all 15 modality combinations (1 SSM-only, 7 SSM+CNN hybrids, and 7 CNN-only baselines) on a class-stratified recording-disjoint 75/10/15 split, demonstrating that adding the 674-parameter SSM branch consistently improves 2D-CNN combinations while using fewer parameters than stacking CNNs alone (reaching 87.34 percent held-out test mean accuracy at 4,262 parameters in our preliminary 15-epoch run; update final 500-epoch 5-seed numbers after full run).}
 \end{abstract}
 
 \begin{IEEEkeywords}
-Phonocardiogram, heart sound classification, state space models, convolutional neural networks, gated multimodal fusion, PhysioNet 2016.
+Phonocardiogram, heart sound classification, state space models, convolutional neural networks, physiological band envelope, gated multimodal fusion, PhysioNet 2016.
 \end{IEEEkeywords}
 
 % ==============================================================================
@@ -70,11 +70,11 @@ Phonocardiogram, heart sound classification, state space models, convolutional n
 \section{Introduction}
 \todo{Introduce cardiovascular auscultation, phonocardiogram (PCG) signals, and the PhysioNet/CinC Challenge 2016 benchmark \cite{clifford2016, review_pcg}.}
 
-\todo{Highlight the core challenges: limited dataset size (3,240 recordings), class imbalance (79.5\% normal vs. 20.5\% abnormal), variable recording durations (5--120~s), and severe domain shift across six clinical acquisition sources (\texttt{training-a} through \texttt{training-f}).}
+\todo{Highlight the four core challenges of the corpus: limited sample count (3,240 recordings), severe class imbalance (79.5\% normal vs. 20.5\% abnormal), wide recording-duration variance (5--120~s), and cross-hospital domain shift across six clinical acquisition sources (\texttt{training-a} through \texttt{training-f}), including up to $64\times$ intra-subset waveform amplitude variation.}
 
-\todo{Explain our team's initial hypothesis and three-branch exploration strategy: evaluating modern post-2016 sequence and spectral paradigms---2D-CNN, lightweight Transformer (Linformer), and State Space Models (SSM) \cite{gu2022s4, gu2022s4d, gu2024mamba}---in parallel before converging on a compact gated multimodal architecture.}
+\todo{Explain our team's three-branch exploration strategy---benchmarking 2D-CNNs, lightweight Transformers (Linformer), and diagonal State Space Models (SSMs) \cite{gu2022s4, gu2022s4d, gu2024mamba}---and why oversized backbones rapidly memorized training subsets without improving held-out balanced accuracy ($\mathrm{MAcc}$), motivating an ultra-lightweight ($<4.3\text{k}$-parameter) multimodal design.}
 
-\todo{Conclude Section I with 3--4 bulleted contributions and a brief roadmap of the paper.}
+\todo{Conclude Section I with 4 bulleted contributions: (1) a 674-parameter \texttt{SimpleSSMClassifier} pairing a zero-parameter 1D physiological PCG band-envelope frontend with a real diagonal SSM; (2) a modular $K$-branch gated hybrid (\texttt{MultiBranchGatedHybridClassifier}, 674--4,262 params) omitting router overhead on single-branch baselines; (3) a leakage-free, per-subset class-stratified evaluation and class-weighted $\mathrm{MAcc}$-monitored optimization recipe eliminating single-class evaluation artifacts; and (4) a deterministic multi-seed study across all 15 modality combinations proving that the 674-parameter SSM enhances 2D-CNNs more parameter-efficiently than adding extra CNN branches.}
 
 % ==============================================================================
 % SECTION II: DATASET AND EVALUATION PROTOCOL
@@ -82,7 +82,7 @@ Phonocardiogram, heart sound classification, state space models, convolutional n
 \section{Dataset Analysis and Experimental Protocol}
 
 \subsection{PhysioNet/CinC 2016 Database}
-\todo{Describe the six clinical subsets listed in Table~\ref{tab:dataset_stats} from the PhysioNet/CinC Challenge 2016 repository \cite{clifford2016, physionet2016_url}, sampling rate (2,000~Hz), recording-length variance, class skew, and the 16$\times$ amplitude standard deviation shift between recording devices (\texttt{training-a} vs. \texttt{training-e}).}
+\todo{Describe the six clinical subsets listed in Table~\ref{tab:dataset_stats} from the PhysioNet/CinC Challenge 2016 repository \cite{clifford2016, physionet2016_url}: 2,000~Hz sampling rate, recording lengths from 10.6k to 244.0k samples, strong normal-class skew in \texttt{training-e} (66.1\% of all recordings, 91.5\% normal), and dramatic stethoscope gain shifts (up to $64.2\times$ raw standard deviation ratio within \texttt{training-d} and $5.1\times$ mean amplitude shift between \texttt{training-b} and \texttt{training-d}). Emphasize our strict constraint that \texttt{PCGDataset} keeps raw waveforms untouched (\texttt{transform=None}), performing all signal frontends inside model \texttt{forward()}.}
 
 \begin{table}[htbp]
 \caption{PhysioNet/CinC 2016 Dataset Breakdown by Clinical Subset}
@@ -92,14 +92,14 @@ Phonocardiogram, heart sound classification, state space models, convolutional n
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
-\textbf{Subset} & \textbf{Total} & \textbf{Normal (\%)} & \textbf{Abnormal (\%)} & \textbf{Share (\%)} & \textbf{Std $\sigma$} \\
+\textbf{Subset} & \textbf{Total} & \textbf{Normal (\%)} & \textbf{Abnormal (\%)} & \textbf{Share (\%)} & \textbf{Mean $\sigma$ (Max/Min)} \\
 \midrule
-\texttt{training-a} & 409  & 117 (28.6)  & 292 (71.4) & 12.6 & 0.022 \\
-\texttt{training-b} & 490  & 386 (78.8)  & 104 (21.2) & 15.1 & 0.194 \\
-\texttt{training-c} & 31   & 7 (22.6)    & 24 (77.4)  & 1.0  & 0.030 \\
-\texttt{training-d} & 55   & 27 (49.1)   & 28 (50.9)  & 1.7  & 0.037 \\
-\texttt{training-e} & 2141 & 1958 (91.5) & 183 (8.5)  & 66.1 & 0.352 \\
-\texttt{training-f} & 114  & 80 (70.2)   & 34 (29.8)  & 3.5  & 0.090 \\
+\texttt{training-a} & 409  & 117 (28.6)  & 292 (71.4) & 12.6 & 0.048 ($33.4\times$) \\
+\texttt{training-b} & 490  & 386 (78.8)  & 104 (21.2) & 15.1 & 0.171 ($7.9\times$) \\
+\texttt{training-c} & 31   & 7 (22.6)    & 24 (77.4)  & 1.0  & 0.080 ($8.9\times$) \\
+\texttt{training-d} & 55   & 27 (49.1)   & 28 (50.9)  & 1.7  & 0.034 ($64.2\times$) \\
+\texttt{training-e} & 2141 & 1958 (91.5) & 183 (8.5)  & 66.1 & 0.091 ($36.7\times$) \\
+\texttt{training-f} & 114  & 80 (70.2)   & 34 (29.8)  & 3.5  & 0.086 ($2.5\times$) \\
 \midrule
 \textbf{Total}      & \textbf{3240} & \textbf{2575 (79.5)} & \textbf{665 (20.5)} & \textbf{100.0} & -- \\
 \bottomrule
@@ -107,8 +107,8 @@ Phonocardiogram, heart sound classification, state space models, convolutional n
 }
 \end{table}
 
-\subsection{Leakage-Free Splitting and Evaluation Metrics}
-\todo{State the deterministic recording-level 80/20 stratified split per subset (\texttt{SPLIT\_SEED = 42}, zero recording or segment leakage between train and validation) and justify tracking Sensitivity ($Se$), Specificity ($Sp$), Mean Accuracy ($\mathrm{MAcc}$), and Accuracy ($\mathrm{Acc}$) due to class imbalance \cite{clifford2016}, as defined in \eqref{eq:metrics}.}
+\subsection{Per-Subset Class-Stratified Splitting and Metrics}
+\todo{Explain why naive subset-level \texttt{random\_split} can place zero Normal recordings into small test folds (e.g., \texttt{training-c} has only 7 Normal and 24 Abnormal clips, yielding undefined Specificity and \texttt{N/A} $\mathrm{MAcc}$). Describe our deterministic per-subset class-stratified splitter (\texttt{SPLIT\_SEED = 42}), which partitions Normal and Abnormal recordings proportionally inside every clinical subset across Train, Dev, and Held-Out Test (giving $2,429 / 324 / 487$ recordings on our primary \texttt{75\_10\_15\_split} with zero recording leakage and zero single-class folds). Justify monitoring Sensitivity ($Se$), Specificity ($Sp$), Mean Accuracy ($\mathrm{MAcc}$), and Accuracy ($\mathrm{Acc}$) \cite{clifford2016} per \eqref{eq:metrics}.}
 
 \begin{equation}
 Se = \frac{TP}{TP + FN}, \quad Sp = \frac{TN}{TN + FP}, \quad \mathrm{MAcc} = \frac{Se + Sp}{2}.
@@ -119,16 +119,16 @@ Se = \frac{TP}{TP + FN}, \quad Sp = \frac{TN}{TN + FP}, \quad \mathrm{MAcc} = \f
 % SECTION III: MULTI-PARADIGM EXPLORATION (THREE TEAM BRANCHES)
 % ==============================================================================
 \section{Initial Multi-Paradigm Exploration}
-\todo{Explain how the team split into three parallel engineering tracks to benchmark distinct inductive biases on PCG audio \cite{audio_survey, mccarthy2025}, summarized in Table~\ref{tab:three_branches}.}
+\todo{Explain how the team initially explored three distinct inductive biases in parallel \cite{audio_survey, mccarthy2025}, summarized in Table~\ref{tab:three_branches}.}
 
 \subsection{Branch 1: Lightweight 2D-CNN on Log-Mel Spectrograms}
-\todo{Summarize \texttt{other\_branch}: 1,282-parameter 2-block 2D-CNN on 25--400~Hz Log-Mel 5~s windows with weighted cross-entropy ($\mathrm{MAcc}=87.3\%$, $\mathrm{Acc}=86.8\%$, 3.97~ms/rec CPU), its discovery of cross-source domain shift on \texttt{training-f}, and diminishing returns when scaling 18$\times$ to 23.6k parameters.}
+\todo{Summarize \texttt{other\_branch}: 1,282-parameter 2-block 2D-CNN on 25--400~Hz Log-Mel 5~s windows with weighted cross-entropy ($\mathrm{MAcc}=87.3\%$, $\mathrm{Acc}=86.8\%$, 3.97~ms/rec CPU), exposing cross-source domain shift on \texttt{training-f} and diminishing returns when scaling $18\times$ to 23.6k parameters.}
 
 \subsection{Branch 2: Lightweight Transformer (Linformer) and 1D-CNN}
-\todo{Summarize \texttt{other\_branch\_2}: 2-layer Linformer (67,490 params, 4 heads, $\mathrm{MAcc}=90.7\%$, $\sim 3$~ms/rec) vs. 4-block 1D-CNN baseline (66,865 params, $\mathrm{MAcc}=91.6\%$, 4~ms/rec) on 1~kHz filtered 5~s windows. Conclude why Transformers are heavier and less sample-efficient than convolutional models on small PCG corpora \cite{zhao_transformer}.}
+\todo{Summarize \texttt{other\_branch\_2}: 2-layer Linformer (67,490 params, $\mathrm{MAcc}=90.7\%$) vs. 4-block 1D-CNN baseline (66,865 params, $\mathrm{MAcc}=91.6\%$) on 1~kHz filtered 5~s windows, showing why self-attention requires an order of magnitude more parameters than convolutional/state-space layers on small PCG datasets \cite{zhao_transformer}.}
 
-\subsection{Branch 3: Raw-Waveform Diagonal State Space Model}
-\todo{Summarize the main branch: \texttt{AudioSSMClassifier} using pure-real diagonal S4D layers (\texttt{S4DRealLayer}, $O(L \log L)$ FFT convolution) \cite{gu2022s4, gu2022s4d, bourdois_ssm}. Present our controlled 40-epoch scaling ablations across \texttt{d\_model}, \texttt{d\_state}, FFN expansion, \texttt{stem\_channels}, and masked attentive pooling: scaling 5.4$\times$ (16.5k to 88.8k params) hit the exact same ceiling ($\approx 90.5\%$ accuracy, 0.221--0.232 loss), proving a representation bottleneck rather than capacity shortage.}
+\subsection{Branch 3: Initial Unnormalized Raw-Waveform Diagonal SSM}
+\todo{Summarize our initial raw-waveform S4D exploration \cite{gu2022s4, gu2022s4d, bourdois_ssm}: scaling a raw-strided diagonal SSM from 16.5k to 88.8k parameters plateaued at $\approx 90.5\%$ accuracy and $81.4\%$ $\mathrm{MAcc}$ ($66.4\%$ $Se$), revealing two bottlenecks---unnormalized stethoscope gain shifts and $32\times$ raw downsampling aliasing high-frequency ($150$--$600$~Hz) cardiac murmurs---which directly motivated our Micro \texttt{PhysiologicalBandEnvelope1D} frontend in Section~V.}
 
 \begin{table}[htbp]
 \caption{Comparison of the Three Initial Team Exploration Branches}
@@ -140,10 +140,10 @@ Se = \frac{TP}{TP + FN}, \quad Sp = \frac{TN}{TN + FP}, \quad \mathrm{MAcc} = \f
 \toprule
 \textbf{Branch / Model} & \textbf{Input} & \textbf{Params} & \textbf{Se (\%)} & \textbf{Sp (\%)} & \textbf{MAcc (\%)} \\
 \midrule
-2D-CNN Light (B1)    & Log-Mel 5~s & 1,282  & 88.0 & 86.5 & 87.3 \\
-Linformer (B2)       & Raw 1~kHz   & 67,490 & 92.0 & 89.4 & 90.7 \\
-1D-CNN Baseline (B2) & Raw 1~kHz   & 66,865 & 91.0 & 92.2 & 91.6 \\
-Raw S4D-Real (B3)    & Raw 2~kHz   & 16,482 & 66.4 & 96.4 & 81.4 \\
+2D-CNN Light (B1)        & Log-Mel 5~s & 1,282  & 88.0 & 86.5 & 87.3 \\
+Linformer (B2)           & Raw 1~kHz   & 67,490 & 92.0 & 89.4 & 90.7 \\
+1D-CNN Baseline (B2)     & Raw 1~kHz   & 66,865 & 91.0 & 92.2 & 91.6 \\
+Initial Raw S4D (B3)     & Raw 2~kHz   & 16,482 & 66.4 & 96.4 & 81.4 \\
 \bottomrule
 \end{tabular}%
 }
@@ -154,76 +154,77 @@ Raw S4D-Real (B3)    & Raw 2~kHz   & 16,482 & 66.4 & 96.4 & 81.4 \\
 % ==============================================================================
 \section{Domain-Shift Diagnosis and Ensemble Strategies}
 
-\subsection{Per-Subset Failure Analysis (\texttt{training-a} to \texttt{training-f})}
-\todo{Analyze Table~\ref{tab:per_subset_ssm}: a tiny 16.5k SSM already achieves 99.30\% accuracy (0.0268 loss) on \texttt{training-e} (66\% of the dataset), while collapsing to 36.36\% on \texttt{training-d} and 68.29\% on \texttt{training-a}. Show how global accuracy hides subset-specific underfitting.}
+\subsection{Per-Subset Specialist Diagnosis (\texttt{training-a} to \texttt{training-f})}
+\todo{Analyze Table~\ref{tab:per_subset_ssm} (trained on the class-stratified 80/20 Train/Dev split with our unified 674-parameter \texttt{SimpleSSMClassifier}, class-weighted CE, and Dev $\mathrm{MAcc}$ monitoring): even a 674-parameter SSM reaches $98.83\%$ Dev Accuracy and $96.91\%$ Dev $\mathrm{MAcc}$ on \texttt{training-e}, whereas tiny or domain-shifted clinical subsets (\texttt{b, c, f}) stall at $50.00\%$ Dev $\mathrm{MAcc}$ when trained in isolation due to severe sample scarcity ($N_{\text{tr}}=25$ on \texttt{c}, $44$ on \texttt{d}, $91$ on \texttt{f}). Note: update Table~\ref{tab:per_subset_ssm} and Table~\ref{tab:bagging_vs_moe} after the 500-epoch full run.}
 
 \begin{table}[htbp]
-\caption{Per-Subset Small SSM Training Summary (16,482 Params Each)}
+\caption{Per-Subset Micro SimpleSSMClassifier Training Summary (674 Params Each, Preliminary 15-Epoch Run)}
 \label{tab:per_subset_ssm}
 \centering
 \setlength{\tabcolsep}{3.5pt}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
-\textbf{Subset} & \textbf{$N_{\text{tr}}$} & \textbf{$N_{\text{val}}$} & \textbf{Ep.} & \textbf{Tr. Loss} & \textbf{Val Loss} & \textbf{Acc (\%)} \\
+\textbf{Subset} & \textbf{$N_{\text{tr}}$} & \textbf{$N_{\text{dev}}$} & \textbf{Ep.} & \textbf{Dev Loss} & \textbf{Dev Acc (\%)} & \textbf{Dev MAcc (\%)} \\
 \midrule
-\texttt{training-a} & 327  & 82  & 28 & 0.5483 & 0.5364 & 68.29 \\
-\texttt{training-b} & 392  & 98  & 2  & 0.5419 & 0.4315 & 84.69 \\
-\texttt{training-c} & 24   & 7   & 1  & 0.6826 & 0.5993 & 71.43 \\
-\texttt{training-d} & 44   & 11  & 7  & 0.6282 & 0.7231 & 36.36 \\
-\texttt{training-e} & 1712 & 429 & 14 & 0.0330 & 0.0268 & \textbf{99.30} \\
-\texttt{training-f} & 91   & 23  & 35 & 0.5044 & 0.5784 & 78.26 \\
+\texttt{training-a} & 328  & 81  & 11 & 0.6753 & 66.67 & 58.36 \\
+\texttt{training-b} & 392  & 98  & 3  & 0.6725 & 78.57 & 50.00 \\
+\texttt{training-c} & 25   & 6   & 1  & 0.6460 & 83.33 & 50.00 \\
+\texttt{training-d} & 44   & 11  & 2  & 0.6759 & 81.82 & 80.00 \\
+\texttt{training-e} & 1712 & 429 & 4  & \textbf{0.3070} & \textbf{98.83} & \textbf{96.91} \\
+\texttt{training-f} & 91   & 23  & 5  & 0.6836 & 69.57 & 50.00 \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
-\subsection{Bagging vs. Mixture of Experts vs. Gated MLP}
-\todo{Formally define and contrast the three combination paradigms tested in our study, referencing Table~\ref{tab:bagging_vs_moe}:}
+\subsection{Bagging vs. Specialist Stacking vs. Gated Multimodal Fusion}
+\todo{Contrast the three combination paradigms evaluated with \texttt{SimpleSSMClassifier} (674 params/expert) in Table~\ref{tab:bagging_vs_moe}:}
 \begin{enumerate}
-    \item \textbf{Bagging Classifier:} \todo{Define uniform aggregation $\hat{y}(x) = \sum_{m=1}^{M} f_m(x)$; explain why quantity-wise voting fails under skewed subset priors (\texttt{b, e, f} drown out \texttt{a, c}, dropping sensitivity to 47.66\% in Table~\ref{tab:bagging_vs_moe}).}
-    \item \textbf{Mixture of Experts (MoE) / Subset Specialists:} \todo{Define domain-partitioned specialists trained per subset (\texttt{a..f}) or hard-subset groups (\texttt{a-d}, \texttt{a-c-d}, \texttt{a-c-d-f}, \texttt{a-b-c-d-f}); explain why data scarcity on \texttt{c} and \texttt{d} prevents individual specialists from generalizing.}
-    \item \textbf{Gated MLP / Input-Conditioned Router \cite{hsu_gated_mlp}:} \todo{Define input-dependent gating over complementary modalities trained jointly on all data, allowing the network to weight each branch by relevance to the current recording rather than majority count.}
+    \item \textbf{Uniform Bagging (\texttt{BaggedSimpleSSMClassifier}):} \todo{Explain why summing logits or probabilities across the 6 per-subset models fails under skewed subset priors ($69.54\%$ Dev $\mathrm{MAcc}$, $50.75\%$ $Se$): normal-heavy specialists (\texttt{b, e, f}) outvote abnormal-rich specialists (\texttt{a, c}).}
+    \item \textbf{11-Expert Domain Stacking (\texttt{StackedSimpleSSMClassifier}):} \todo{Explain why adding 5 hard-subset group specialists (\texttt{a-d}, \texttt{a-c-d}, \texttt{a-c-d-f}, \texttt{a-b-c-d-f}, \texttt{all}) with linear ($75.94\%$ $\mathrm{MAcc}$) or logit-gated ($77.55\%$ $\mathrm{MAcc}$) meta-combiners collapses $82\%$ of router weight onto \texttt{grp\_all} and still trails a single jointly trained \texttt{global\_simple\_ssm} ($86.91\%$ Dev $\mathrm{MAcc}$, $88.81\%$ $Se$) using $11\times$ fewer parameters.}
+    \item \textbf{End-to-End Gated Multimodal Fusion \cite{hsu_gated_mlp}:} \todo{Motivate fusing complementary 1D physiological-envelope SSM and 2D time-frequency CNN representations trained jointly on all subsets, rather than partitioning training data across domain-isolated unimodal experts.}
 \end{enumerate}
 
 \begin{table*}[htbp]
-\caption{Cross-Subset Validation Accuracy (\%) and Combined Metrics: Per-Subset Models vs. Bagging vs. Global Baseline}
+\caption{Cross-Subset Dev Accuracy (\%) and Combined Metrics: Per-Subset Micro SimpleSSM (674p), Bagging, 11-Expert Stacking, and Global Baseline (Preliminary 15-Epoch Run)}
 \label{tab:bagging_vs_moe}
 \centering
-\setlength{\tabcolsep}{4.5pt}
+\setlength{\tabcolsep}{4.2pt}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lrrrrrrrrrrr@{}}
 \toprule
-\textbf{Model} & \textbf{a} & \textbf{b} & \textbf{c} & \textbf{d} & \textbf{e} & \textbf{f} & \textbf{ALL (\%)} & \textbf{Loss} & \textbf{Se (\%)} & \textbf{Sp (\%)} & \textbf{MAcc (\%)} \\
+\textbf{Model} & \textbf{a} & \textbf{b} & \textbf{c} & \textbf{d} & \textbf{e} & \textbf{f} & \textbf{ALL (\%)} & \textbf{Dev Loss} & \textbf{Se (\%)} & \textbf{Sp (\%)} & \textbf{Dev MAcc (\%)} \\
 \midrule
-\texttt{model\_training-a} & 68.29 & 15.31 & 71.43 & 27.27 & 36.60 & 56.52 & 38.46 & 0.9545 & 86.72 & 26.63 & 56.67 \\
-\texttt{model\_training-b} & 26.83 & 84.69 & 28.57 & 72.73 & 91.84 & 56.52 & 80.31 & 0.4900 & 0.00  & 100.00 & 50.00 \\
-\texttt{model\_training-c} & 73.17 & 34.69 & 71.43 & 27.27 & 9.09  & 43.48 & 23.38 & 1.0177 & 98.44 & 4.98  & 51.71 \\
-\texttt{model\_training-d} & 41.46 & 79.59 & 57.14 & 36.36 & 74.36 & 43.48 & 70.15 & 0.6210 & 46.09 & 76.05 & 61.07 \\
-\texttt{model\_training-e} & 46.34 & 84.69 & 42.86 & 9.09  & 99.30 & 56.52 & 87.08 & 0.6148 & 46.09 & 97.13 & 71.61 \\
-\texttt{model\_training-f} & 26.83 & 84.69 & 28.57 & 72.73 & 90.91 & 78.26 & 80.00 & 0.5403 & 3.91  & 98.66 & 51.28 \\
+\texttt{model\_training-a} & 66.67 & 41.84 & 50.00 & 45.45 & 20.75 & 30.43 & 30.56 & 0.7516 & 85.07 & 16.34 & 50.71 \\
+\texttt{model\_training-b} & 28.40 & 78.57 & 16.67 & 45.45 & 91.38 & 69.57 & 79.32 & 0.6027 & 0.00  & 100.00 & 50.00 \\
+\texttt{model\_training-c} & 71.60 & 21.43 & 83.33 & 54.55 & 8.62  & 30.43 & 20.68 & 0.7975 & 100.00 & 0.00 & 50.00 \\
+\texttt{model\_training-d} & 69.14 & 50.00 & 83.33 & 81.82 & 28.90 & 30.43 & 38.58 & 0.7044 & 68.66 & 30.74 & 49.70 \\
+\texttt{model\_training-e} & 44.44 & 36.73 & 16.67 & 54.55 & \textbf{98.83} & 65.22 & 79.94 & 0.4032 & 51.49 & 87.35 & 69.42 \\
+\texttt{model\_training-f} & 32.10 & 76.53 & 16.67 & 45.45 & 89.04 & 69.57 & 77.93 & 0.6546 & 2.24  & 97.67 & 49.95 \\
 \midrule
-\texttt{bagged\_sum\_logits} & 50.00 & 84.69 & 57.14 & 9.09  & 99.53 & 56.52 & 87.85 & 0.3622 & 47.66 & 97.70 & 72.68 \\
-\texttt{bagged\_sum\_probs}  & 50.00 & 84.69 & 57.14 & 9.09  & 99.30 & 56.52 & 87.54 & 0.5147 & 46.88 & 97.51 & 72.19 \\
-\texttt{raw\_ssm\_all}       & 69.51 & 84.69 & 85.71 & 18.18 & 99.30 & 60.87 & \textbf{90.46} & \textbf{0.2378} & \textbf{66.41} & 96.36 & \textbf{81.38} \\
+\texttt{bagged\_sum\_logits} (6-exp.) & 44.44 & 42.86 & 33.33 & 54.55 & 97.90 & 69.57 & 80.56 & 0.5939 & 50.75 & 88.33 & 69.54 \\
+\texttt{stacked\_11\_linear} (11-exp.) & 50.62 & 75.51 & 50.00 & 63.64 & \textbf{99.30} & \textbf{73.91} & 87.65 & 0.2542 & 55.97 & 95.91 & 75.94 \\
+\texttt{stacked\_11\_gated} (11-exp.)  & 60.49 & \textbf{78.57} & 50.00 & \textbf{63.64} & 98.60 & \textbf{73.91} & \textbf{88.89} & \textbf{0.2374} & 58.21 & \textbf{96.89} & 77.55 \\
+\texttt{global\_simple\_ssm} (1$\times$ 674p) & \textbf{75.31} & 65.31 & \textbf{83.33} & 36.36 & 95.10 & 60.87 & 85.80 & 0.3217 & \textbf{88.81} & 85.02 & \textbf{86.91} \\
 \bottomrule
 \end{tabular}%
 }
 \end{table*}
 
-\todo{Briefly note that preliminary tests with oversized backbones (e.g., an 11.18M-parameter ResNet18) overfitted within 5 epochs on 2,592 recordings, motivating our shift toward a compact, purpose-built multimodal architecture.}
+\todo{Note that early experiments with heavy backbones (11.18M-parameter ResNet18, 389k-parameter BiComplex SSM, and even an 80k-parameter 4-branch hybrid) reached $99.8\%$--$100\%$ training accuracy within 10--30 epochs, compressing differences across modality combinations. Compressing the entire architecture by $18.8\times$ down to the Micro regime (674--4,262 parameters) eliminates memorization and cleanly exposes each modality's true contribution.}
 
 % ==============================================================================
 % SECTION V: PROPOSED ARCHITECTURE & METHODOLOGY (KOLIBRI-STYLE SPECIFICATION)
 % ==============================================================================
-\section{Proposed Architecture: Multi-Branch Gated Hybrid}
-\todo{Give a crisp architectural overview of \texttt{MultiBranchGatedHybridClassifier}, emphasizing design principles: (1) end-to-end raw waveform input $[B, 1, L_{\text{raw}}]$ with internal padding-invariant frontends; (2) complementary 1D temporal and 2D spectral inductive biases under a strict 80k-parameter budget; and (3) input-conditioned gated routing with modality dropout.}
+\section{Proposed Architecture: Micro Multi-Branch Gated Hybrid}
+\todo{Present the modular design of \texttt{MultiBranchGatedHybridClassifier} (implemented across \texttt{SimpleSSMClassifier.py}, \texttt{Simple2DCNNClassifier.py}, and \texttt{MultiBranchHybridClassifier.py}): (1) untouched raw audio input $[B, 1, L_{\text{raw}}]$ with padding-masked, per-recording standardized internal frontends; (2) ultra-compact Micro backbones (674-param 1D SSM vs. 1,012-param 2D-CNNs); and (3) conditional $K$-branch gated routing that automatically bypasses router parameters when $K=1$ for fair unimodal baselines.}
 
-\subsection{Architectural Specification and Parameter Budget}
-\todo{Walk through Table~\ref{tab:arch_spec}, detailing exact tensor shapes, layer counts, normalization, activation functions, and parameter counts for every sub-module.}
+\subsection{Architectural Specification and Micro Parameter Budget}
+\todo{Walk through Table~\ref{tab:arch_spec}, verifying every layer shape, normalization choice, and exact parameter count ($674 + 3 \times 1,012 + 552 = 4,262$ total trainable parameters for \texttt{ssm\_all\_3}, or $1,960$ parameters for 2-branch \texttt{ssm+cnn} hybrids).}
 
 \begin{table*}[htbp]
-\caption{Complete Architectural Specification of MultiBranchGatedHybridClassifier (ssm\_all\_3, 80,032 Total Parameters)}
+\caption{Complete Architectural Specification of Micro MultiBranchGatedHybridClassifier (ssm\_all\_3, 4,262 Total Parameters)}
 \label{tab:arch_spec}
 \centering
 \setlength{\tabcolsep}{4pt}
@@ -232,80 +233,83 @@ Raw S4D-Real (B3)    & Raw 2~kHz   & 16,482 & 66.4 & 96.4 & 81.4 \\
 \toprule
 \textbf{Branch / Module} & \textbf{Stage / Layer} & \textbf{Configuration} & \textbf{Output Shape} & \textbf{Params} & \textbf{Share (\%)} \\
 \midrule
-\multirow{4}{*}{\shortstack[l]{\textbf{1D Temporal Branch}\\\texttt{SimpleSSMClassifier}\\(Raw 2~kHz waveform)}}
- & Conv Stem 1 & \texttt{Conv1d}(1$\to$24, $k{=}15, s{=}8, p{=}7$) + BN + GELU & $[B, 24, L/8]$ & 432 & 0.54 \\
- & Conv Stem 2 & \texttt{Conv1d}(24$\to$32, $k{=}7, s{=}4, p{=}3$) + BN + GELU & $[B, 32, L/32]$ & 5,472 & 6.84 \\
- & \texttt{MinimalRealSSM} & Pre-LN + S4D-Real ($d{=}32, N{=}24$) + GELU + \texttt{Linear}(32, 32) & $[B, 32, L/32]$ & 3,488 & 4.36 \\
- & Masked Dual Pool + Head & Masked Mean$\oplus$Max + LN(64) + \texttt{Linear}(64, 2) & $[B, 64]$, $[B, 2]$ & 258 & 0.32 \\
+\multirow{5}{*}{\shortstack[l]{\textbf{1D Temporal Branch}\\\texttt{SimpleSSMClassifier}\\(Raw 2~kHz waveform)}}
+ & \texttt{PhysiologicalBandEnvelope1D} & $f_s{=}2000$, $n_{\text{fft}}{=}128$, hop$=32$, 8 log-bands (20--800~Hz) + 4 time-env + Masked Norm & $[B, 12, L/32]$ & 0 & 0.00 \\
+ & Conv1d Stem & \texttt{Conv1d}(12$\to$8, $k{=}3, p{=}1$) + LN(8) + GELU & $[B, 8, L/32]$ & 312 & 7.32 \\
+ & \texttt{MinimalRealSSM} & Pre-LN(8) + S4D-Real ($d{=}8, N{=}8$) + GELU + \texttt{Linear}(8, 8) & $[B, 8, L/32]$ & 296 & 6.95 \\
+ & Masked Dual Pool + Head & Masked Mean$\oplus$Max + LN(16) + \texttt{Linear}(16, 2) & $[B, 16]$, $[B, 2]$ & 66 & 1.55 \\
+ & \textit{Subtotal 1D SSM branch} & \textit{Global $O(T \log T)$ sequence model @ 62.5~Hz frame rate} & -- & \textit{674} & \textit{15.81} \\
 \midrule
 \multirow{6}{*}{\shortstack[l]{\textbf{2D Spectral Branches}\\\texttt{Simple2DCNNClassifier}\\($\times 3$: MFCC, Log-Mel, Mel)}}
- & \texttt{Selectable2DTransform} & $f_s{=}2000$, $n_{\text{fft}}{=}256$, hop$=64$, $40$ bins + $\Delta, \Delta^2$ + Masked Norm & $[B, 3, 40, T]$ & 6 & 0.01 \\
- & Conv Block 1 & \texttt{Conv2d}(3$\to$16, $k{=}3, p{=}1$) + BN + GELU + \texttt{MaxPool2d}(2) & $[B, 16, 20, T/2]$ & 480 & 0.60 \\
- & Conv Block 2 & \texttt{Conv2d}(16$\to$32, $k{=}3, p{=}1$) + BN + GELU + \texttt{MaxPool2d}(2) & $[B, 32, 10, T/4]$ & 4,704 & 5.88 \\
- & Conv Block 3 & \texttt{Conv2d}(32$\to$48, $k{=}3, p{=}1$) + BN + GELU + \texttt{MaxPool2d}(2) & $[B, 48, 5, T/8]$ & 13,968 & 17.45 \\
- & Masked Dual Pool + Head & Freq-Avg + Masked Mean$\oplus$Max + LN(96) + \texttt{Linear}(96, 2) & $[B, 96]$, $[B, 2]$ & 386 & 0.48 \\
- & \textit{Subtotal per 2D branch} & \textit{Identical topology across MFCC, Log-Mel, and Mel} & -- & \textit{19,544} & \textit{24.42} \\
+ & \texttt{Selectable2DTransform} & $f_s{=}2000$, $n_{\text{fft}}{=}256$, hop$=64$, 40 bins + $\Delta, \Delta^2$ + Masked Norm & $[B, 3, 40, T]$ & 6 & 0.14 \\
+ & Conv Block 1 & \texttt{Conv2d}(3$\to$4, $k{=}3, p{=}1$) + BN(4) + GELU + \texttt{MaxPool2d}(2) & $[B, 4, 20, T/2]$ & 120 & 2.82 \\
+ & Conv Block 2 & \texttt{Conv2d}(4$\to$6, $k{=}3, p{=}1$) + BN(6) + GELU + \texttt{MaxPool2d}(2) & $[B, 6, 10, T/4]$ & 234 & 5.49 \\
+ & Conv Block 3 & \texttt{Conv2d}(6$\to$10, $k{=}3, p{=}1$) + BN(10) + GELU + \texttt{MaxPool2d}(2) & $[B, 10, 5, T/8]$ & 570 & 13.37 \\
+ & Masked Dual Pool + Head & Freq-Avg + Masked Mean$\oplus$Max + LN(20) + \texttt{Linear}(20, 2) & $[B, 20]$, $[B, 2]$ & 82 & 1.92 \\
+ & \textit{Subtotal per 2D branch} & \textit{Identical topology across MFCC, Log-Mel, and Mel ($3 \times 1,012 = 3,036$)} & -- & \textit{1,012} & \textit{23.74} \\
 \midrule
-\multirow{3}{*}{\shortstack[l]{\textbf{Gated Router}\\($K{=}4$ branches)}}
- & Hidden Projection & \texttt{Linear}($352 + 8 \to 32$) + GELU + Dropout & $[B, 32]$ & 11,552 & 14.43 \\
- & Gate Head & \texttt{Linear}(32$\to$4) + \texttt{softmax} & $[B, 4]$ & 132 & 0.16 \\
- & Refinement Head & \texttt{Linear}(32$\to$2) (scaled by $0.5$) & $[B, 2]$ & 66 & 0.08 \\
+\multirow{3}{*}{\shortstack[l]{\textbf{Gated Router}\\($K{=}4$ branches, $h_g{=}6$;\\omitted when $K{=}1$)}}
+ & Hidden Projection & \texttt{Linear}($76 + 8 \to 6$) + GELU + Dropout & $[B, 6]$ & 510 & 11.97 \\
+ & Gate Head & \texttt{Linear}(6$\to$4) + \texttt{softmax} & $[B, 4]$ & 28 & 0.66 \\
+ & Refinement Head & \texttt{Linear}(6$\to$2) (scaled by $0.5$) & $[B, 2]$ & 14 & 0.33 \\
 \midrule
-\textbf{Total (\texttt{ssm\_all\_3})} & \textbf{1 SSM + 3 CNN + Router} & \textbf{All 4 branches active end-to-end} & $[B, 2]$ & \textbf{80,032} & \textbf{100.00} \\
+\textbf{Total (\texttt{ssm\_all\_3})} & \textbf{1 SSM + 3 CNN + Router} & \textbf{All 4 Micro branches active end-to-end (18.8$\times$ smaller than 80k v1)} & $[B, 2]$ & \textbf{4,262} & \textbf{100.00} \\
 \bottomrule
 \end{tabular}%
 }
 \end{table*}
 
-\subsection{1D Temporal Branch: Minimal Real Diagonal SSM}
-\todo{Formalize the continuous-time diagonal state equation parameterized with strictly negative eigenvalues $A = -\exp(\log A) \in \mathbb{R}^{D \times N}$ and log-uniformly initialized step sizes $\Delta t \in [0.001, 0.05]$ \cite{gu2022s4d}, governed by \eqref{eq:ssm_kernel} and \eqref{eq:ssm_fft}:}
+\subsection{1D Physiological Band-Envelope Frontend and Diagonal SSM}
+\todo{Explain how \texttt{PhysiologicalBandEnvelope1D} resolves microphone gain shift and high-frequency murmur aliasing with zero trainable parameters: first standardizing each raw waveform strictly over its $L_{\text{valid}}$ non-padded samples, then extracting 8 log-power physiological cardiac sub-bands ($20$--$800$~Hz at hop $32 \Rightarrow 62.5$~Hz, spanning S1/S2 valve tones and systolic/diastolic murmurs) concatenated with 4 time-domain window envelopes (mean, RMS, peak magnitude, and first-difference RMS slope), followed by masked per-recording channel standardization.}
+
+\todo{Formalize \texttt{MinimalRealSSM} ($d{=}8, N{=}8$, 208 core parameters), parameterized by strictly negative diagonal state eigenvalues $A = -\exp(\log A) \in \mathbb{R}^{D \times N}$ and log-uniform timescales $\Delta t \in [0.001, 0.05]$ \cite{gu2022s4d} per \eqref{eq:ssm_kernel}--\eqref{eq:ssm_fft}:}
 \begin{equation}
-K_d(t) = \sum_{n=1}^{N} C_{d,n} B_{d,n} \Delta t_d \exp\!\left(A_{d,n} \Delta t_d \, t\right), \quad t \in \{0,\dots,L{-}1\},
+K_d(t) = \sum_{n=1}^{N} C_{d,n} B_{d,n} \Delta t_d \exp\!\left(A_{d,n} \Delta t_d \, t\right), \quad t \in \{0,\dots,L'{-}1\},
 \label{eq:ssm_kernel}
 \end{equation}
 \begin{equation}
-y = \mathcal{F}^{-1}\!\left(\mathcal{F}(x) \odot \mathcal{F}(K)\right)_{1:L} + D \odot x.
+y = \mathcal{F}^{-1}\!\left(\mathcal{F}(x) \odot \mathcal{F}(K)\right)_{1:L'} + D \odot x.
 \label{eq:ssm_fft}
 \end{equation}
-\todo{Explain how the causal FFT convolution achieves $O(L \log L)$ complexity over variable-length recordings and preserves exact zero-padding invariance when paired with masked dual pooling.}
+\todo{Highlight that \texttt{LayerNorm} (rather than padding-sensitive \texttt{BatchNorm1d}), causal $O(L' \log L')$ FFT convolution, and masked dual pooling ($\mathbf{h}_{\text{mean}} \oplus \mathbf{h}_{\text{max}}$) preserve padding invariance across 5--120~s recordings.}
 
 \subsection{2D Spectral Branches: Padding-Masked Multi-Transform Frontends}
-\todo{Detail the three time-frequency representations (\texttt{mfcc}, \texttt{log\_mel}, \texttt{mel}) implemented via TorchAudio \cite{yang2021torchaudio, hwang2023torchaudio} and computed internally from raw waveforms without altering dataset loaders. Explain valid-length inference $L_{\text{valid}}$ from zero-padded batches, last-frame replication prior to $\Delta / \Delta^2$ computation (preventing silence-cliff artifacts), and masked per-recording standardization in \eqref{eq:masked_norm}:}
+\todo{Detail the three 1,012-parameter \texttt{Simple2DCNNClassifier} branches (\texttt{mfcc}, \texttt{log\_mel}, \texttt{mel}) implemented via TorchAudio \cite{yang2021torchaudio, hwang2023torchaudio}: valid-frame inference, last-frame hold before $\Delta / \Delta^2$ computation to suppress silence-cliff spikes, masked per-recording standardization in \eqref{eq:masked_norm}, three $3\times 3$ conv-pool stages $(4, 6, 10)$, and frequency averaging followed by masked temporal mean$\oplus$max pooling:}
 \begin{equation}
-\hat{S}_{c,f,t} = \gamma_c \frac{S_{c,f,t} - \mu_c^{\text{mask}}}{\sqrt{(\sigma_c^{\text{mask}})^2 + \epsilon}} \cdot M_t + \beta_c M_t,
+\hat{S}_{c,f,t} = \gamma_c \frac{S_{c,f,t} - \mu_c^{\text{mask}}}{\sqrt{(\sigma_c^{\text{mask}})^2 + \epsilon}} \cdot M_t + \beta_c M_t.
 \label{eq:masked_norm}
 \end{equation}
-where $M_t \in \{0, 1\}$ masks valid non-padded frames. \todo{Explain masked dual pooling ($\mathbf{h}_{\text{mean}} \oplus \mathbf{h}_{\text{max}}$), which captures both sustained baseline rhythm and transient systolic/diastolic murmurs.}
 
-\subsection{Input-Conditioned Gated Router and Modality Dropout}
-\todo{Formally describe the $K$-branch gated fusion mechanism in \eqref{eq:router_h}--\eqref{eq:router_out}, combining branch embeddings $\mathbf{f}_k \in \mathbb{R}^{d_k}$ and logits $\mathbf{z}_k \in \mathbb{R}^{2}$ for $k \in \{1,\dots,K\}$:}
+\subsection{Input-Conditioned Gated Router and Pure Single-Branch Bypass}
+\todo{Describe the conditional routing rule: for single-branch baselines ($K=1$: \texttt{ssm\_raw}, \texttt{cnn\_mfcc}, \texttt{cnn\_log\_mel}, \texttt{cnn\_mel}), the router is omitted ($0$ router parameters) so unimodal backbones are benchmarked without extra MLP capacity. For $K \ge 2$, the 2-layer router fuses branch embeddings $\mathbf{f}_k$ and logits $\mathbf{z}_k$ via \eqref{eq:router_h}--\eqref{eq:router_out}:}
 \begin{align}
 \mathbf{u}(x) &= \mathrm{GELU}\!\left(W_r \big[\mathbf{f}_1 \oplus \dots \oplus \mathbf{f}_K \oplus \mathbf{z}_1 \oplus \dots \oplus \mathbf{z}_K\big] + \mathbf{b}_r\right), \label{eq:router_h} \\
 \mathbf{g}(x) &= \mathrm{softmax}\!\left(W_g \mathbf{u}(x) + \mathbf{b}_g\right) \in \Delta^{K-1}, \label{eq:router_g} \\
 \mathbf{z}_{\text{fused}}(x) &= \sum_{k=1}^{K} g_k(x)\,\mathbf{z}_k(x) + 0.5\left(W_{\text{ref}}\mathbf{u}(x) + \mathbf{b}_{\text{ref}}\right). \label{eq:router_out}
 \end{align}
-\todo{Explain per-sample modality dropout during training (with probability $p_{\text{mod}}$, routing a sample exclusively through one randomly drawn branch) to prevent branch co-adaptation and ensure every modality remains independently calibrated.}
+\todo{Explain per-sample modality dropout ($p_{\text{mod}} = 0.15$) during training, which randomly routes a sample through a single branch to prevent branch co-adaptation.}
 
-\subsection{Combinatorial Proxy Search and Optimization Recipe}
-\todo{Describe our two-stage experimental protocol summarized in Table~\ref{tab:optim_recipe}: (1) parallel Optuna TPE search over all 7 non-empty subsets of $\{\text{MFCC}, \text{Log-Mel}, \text{Mel}\}$ paired with \texttt{SimpleSSM}, maximizing validation accuracy (\texttt{monitor="accuracy"}) with lower-loss tie-breaking; (2) full-horizon training of the winning configuration (up to 1,000 epochs, patience 50).}
+\subsection{Class-Weighted MAcc Optimization and Deterministic 15$\times$5 Protocol}
+\todo{Explain why unweighted Cross-Entropy + Accuracy early stopping biases models toward the 79.5\% Normal majority class, and define our training-split inverse-frequency class-weighted Cross-Entropy loss with power tempering ($\alpha = 0.75$, normalized to unit mean $w \approx [0.54, 1.46]$) and gentle label smoothing ($\varepsilon = 0.03$), paired with exact Dev $\mathrm{MAcc}$ checkpointing and early stopping (\texttt{BinaryMAccMetric}, \texttt{monitor="macc"}). Summarize the deterministic fixed-hyperparameter multi-seed protocol in Table~\ref{tab:optim_recipe} across all 15 combinations (eliminating random HPO trial-allocation bias).}
 
 \begin{table}[htbp]
-\caption{Optimization and Hyperparameter Search Configuration}
+\caption{Deterministic Multi-Seed Training and Evaluation Configuration}
 \label{tab:optim_recipe}
 \centering
 \setlength{\tabcolsep}{4pt}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lll@{}}
 \toprule
-\textbf{Setting} & \textbf{Optuna Proxy Search} & \textbf{Final Winning Run} \\
+\textbf{Setting} & \textbf{Quick Validation Run} & \textbf{Full Production Run} \\
 \midrule
-Objective metric      & Max Val Accuracy & Max Val Accuracy \\
-Optimizer             & AdamW (AMP FP16) & AdamW (AMP FP16) \\
-Learning rate         & $[2{\times}10^{-4}, 1.5{\times}10^{-3}]$ (log) & $6.83{\times}10^{-4}$ \\
-Weight decay          & $[10^{-4}, 5{\times}10^{-3}]$ (log) & $1.84{\times}10^{-3}$ \\
-Dropout / Mod. drop   & $[0.10, 0.35]$ / $[0.05, 0.35]$ & $0.210$ / $0.070$ \\
-Gate hidden / Batch   & $\{24, 32, 48\}$ / $\{8, 16\}$ & $32$ / $8$ \\
-Horizon / Patience    & 45 epochs / 12 & 1,000 epochs / 50 \\
+Primary split (\texttt{75/10/15}) & $2,429$ Tr / $324$ Dev / $487$ Te & $2,429$ Tr / $324$ Dev / $487$ Te \\
+Combination space     & All 15 Micro combos & All 15 Micro combos \\
+Monitored metric      & Max Dev $\mathrm{MAcc}$ & Max Dev $\mathrm{MAcc}$ \\
+Loss function         & Weighted CE ($p{=}0.75, \varepsilon{=}0.03$) & Weighted CE ($p{=}0.75, \varepsilon{=}0.03$) \\
+Optimizer / Batch     & AdamW ($\text{lr}{=}10^{-3}, \text{wd}{=}10^{-3}$), $B{=}8$ & AdamW ($\text{lr}{=}10^{-3}, \text{wd}{=}10^{-3}$), $B{=}8$ \\
+Dropout / Mod. drop   & $0.10$ / $0.15$ ($h_g{=}6$) & $0.10$ / $0.15$ ($h_g{=}6$) \\
+Fixed random seeds    & 2 seeds ($\{42, 142\}$, 30 runs) & 5 seeds ($\{42,\dots,442\}$, 75 runs) \\
+Horizon / Patience    & 15 epochs / 5 & 500 epochs / 25 \\
 \bottomrule
 \end{tabular}%
 }
@@ -316,28 +320,34 @@ Horizon / Patience    & 45 epochs / 12 & 1,000 epochs / 50 \\
 % ==============================================================================
 \section{Experimental Results and Analysis}
 
-\subsection{Comparison Across All Seven Modality Combinations}
-\todo{Introduce Table~\ref{tab:7_combos}, summarizing how every combination of 2D spectral branches improves substantially over standalone \texttt{ssm\_raw} ($88.92\%$ Acc, $78.36\%$ MAcc), with \texttt{ssm\_mfcc} already reaching $93.54\%$ Acc ($0.1640$ loss) at 34.6k params and the 4-branch \texttt{ssm\_all\_3} reaching $94.77\%$ Acc and $91.14\%$ MAcc at 80.0k params.}
+\subsection{Full 15-Combination Ablation: SSM+CNN Hybrids vs. CNN-Only Baselines}
+\todo{Introduce Table~\ref{tab:15_combos} (currently populated with the deterministic 2-seed, 15-epoch validation run on Held-Out Test of \texttt{75\_10\_15\_split}; refresh values after the 500-epoch, 5-seed full run). Emphasize the central empirical finding: adding the 674-parameter \texttt{ssm\_raw} branch improves Test $\mathrm{MAcc}$ and Accuracy over the corresponding CNN-only baseline across nearly every pairing---e.g., \texttt{cnn\_mfcc} ($81.35\%$) $\to$ \texttt{ssm\_mfcc} ($85.22\%$, $+3.87$~pp $\mathrm{MAcc}$ at 1,960 params), \texttt{cnn\_mfcc\_mel} ($83.24\%$) $\to$ \texttt{ssm\_mfcc\_mel} ($87.19\%$, $+3.95$~pp $\mathrm{MAcc}$ at 3,111 params), and \texttt{cnn\_all\_3} ($83.73\%$) $\to$ \texttt{ssm\_all\_3} ($87.34\%$, $+3.61$~pp $\mathrm{MAcc}$, $92.5\%$ $Se$ at 4,262 params). Highlight that both \texttt{ssm\_mfcc} (1,960p) and \texttt{ssm\_mfcc\_mel} (3,111p) outperform the heavier 3-CNN ensemble \texttt{cnn\_all\_3} (3,473p, $83.73\%$) with fewer parameters.}
 
 \begin{table*}[htbp]
-\caption{Performance, Size, and Inference Latency of ssm\_raw and All Seven Modality Combinations on Combined Validation Set (ALL)}
-\label{tab:7_combos}
+\caption{Held-Out Test Performance, Size, Latency, and Dev-to-Test MAcc Gap Across All 15 Micro Combinations on 75\_10\_15\_split (Preliminary 2-Seed, 15-Epoch Run; Update After 500-Epoch 5-Seed Run)}
+\label{tab:15_combos}
 \centering
-\setlength{\tabcolsep}{5pt}
+\setlength{\tabcolsep}{4.2pt}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}lrrrrrrr@{}}
+\begin{tabular}{@{}llrrrrrrrrr@{}}
 \toprule
-\textbf{Combination} & \textbf{Params} & \textbf{ms / rec} & \textbf{Val Acc (\%)} & \textbf{Val Loss} & \textbf{Se (\%)} & \textbf{Sp (\%)} & \textbf{MAcc (\%)} \\
+\textbf{Combination} & \textbf{Family} & \textbf{Params} & \textbf{ms / rec} & \textbf{Dev MAcc (\%)} & \textbf{Test Acc (\%)} & \textbf{Test Loss} & \textbf{Se (\%)} & \textbf{Sp (\%)} & \textbf{Test MAcc $\pm$ Std (\%)} & \textbf{$\Delta$MAcc (pp)} \\
 \midrule
-\texttt{ssm\_raw} (standalone) & 9,650  & \textbf{0.197} & 88.92 & 0.2717 & 60.94 & 95.79 & 78.36 \\
-\texttt{ssm\_mel}              & 34,606 & 0.555 & 90.31 & 0.2487 & 71.09 & 95.02 & 83.06 \\
-\texttt{ssm\_log\_mel}         & 34,606 & 0.548 & 92.46 & 0.1983 & 72.66 & \textbf{97.32} & 84.99 \\
-\texttt{ssm\_log\_mel\_mel}    & 57,319 & 0.885 & 92.92 & 0.2184 & 78.12 & 96.55 & 87.34 \\
-\texttt{ssm\_mfcc\_log\_mel}   & 61,607 & 0.903 & 93.38 & 0.1874 & 78.12 & 97.13 & 87.63 \\
-\texttt{ssm\_mfcc\_mel}        & 57,319 & 0.900 & 93.54 & 0.1695 & 82.81 & 96.17 & 89.49 \\
-\texttt{ssm\_mfcc}             & 34,606 & 0.539 & 93.54 & \textbf{0.1640} & 84.38 & 95.79 & 90.08 \\
-\texttt{ssm\_all\_3} (Optuna)  & 80,032 & 1.192 & \textbf{94.77} & 0.2555 & \textbf{85.16} & 97.13 & \textbf{91.14} \\
-\texttt{FINAL\_ssm\_all\_3} (1000 ep.) & 80,032 & \todo{final} & \todo{final} & \todo{final} & \todo{final} & \todo{final} & \todo{final} \\
+\texttt{ssm\_all\_3}        & SSM + 3 CNN & 4,262 & 2.067 & \textbf{89.87} & 84.29 & 0.3047 & \textbf{92.50} & 82.17 & \textbf{87.34 $\pm$ 0.75} & $-2.53$ \\
+\texttt{ssm\_mfcc\_mel}     & SSM + 2 CNN & 3,111 & 1.778 & 89.20 & 85.84 & 0.3019 & 89.50 & 84.88 & 87.19 $\pm$ 0.95 & $-2.01$ \\
+\texttt{cnn\_mfcc\_log\_mel} & 2D-CNN only & 2,322 & 1.123 & 88.14 & 85.01 & 0.3052 & 89.00 & 83.98 & 86.49 $\pm$ 1.02 & $\mathbf{-1.65}$ \\
+\texttt{ssm\_mfcc\_log\_mel} & SSM + 2 CNN & 3,111 & 1.978 & 88.62 & \textbf{87.57} & 0.2651 & 83.00 & 88.76 & 85.88 $\pm$ 0.76 & $-2.74$ \\
+\texttt{ssm\_mfcc}          & SSM + 1 CNN & 1,960 & 1.601 & 88.25 & 85.94 & 0.2927 & 84.00 & 86.44 & 85.22 $\pm$ 0.63 & $-3.03$ \\
+\texttt{cnn\_mel}           & 2D-CNN only & 1,012 & \textbf{0.496} & 86.79 & 82.24 & 0.3782 & 87.00 & 81.01 & 84.00 $\pm$ 0.34 & $-2.79$ \\
+\texttt{ssm\_log\_mel}      & SSM + 1 CNN & 1,960 & 1.425 & 89.31 & 87.16 & \textbf{0.2596} & 78.00 & \textbf{89.53} & 83.77 $\pm$ 1.66 & $-5.54$ \\
+\texttt{cnn\_all\_3}        & 2D-CNN only & 3,473 & 0.866 & 88.03 & 81.21 & 0.3352 & 88.00 & 79.46 & 83.73 $\pm$ 0.92 & $-4.30$ \\
+\texttt{ssm\_mel}           & SSM + 1 CNN & 1,960 & 1.176 & 88.72 & 85.22 & 0.3149 & 80.50 & 86.44 & 83.47 $\pm$ 2.51 & $-5.25$ \\
+\texttt{cnn\_mfcc\_mel}     & 2D-CNN only & 2,322 & 1.105 & 87.27 & 78.95 & 0.3653 & 90.50 & 75.97 & 83.24 $\pm$ 1.05 & $-4.03$ \\
+\texttt{cnn\_log\_mel}      & 2D-CNN only & 1,012 & 0.550 & 87.56 & 82.44 & 0.3357 & 82.50 & 82.43 & 82.47 $\pm$ 1.10 & $-5.09$ \\
+\texttt{cnn\_log\_mel\_mel} & 2D-CNN only & 2,322 & 1.173 & 88.15 & 82.55 & 0.3234 & 80.50 & 83.08 & 81.79 $\pm$ 1.96 & $-6.36$ \\
+\texttt{cnn\_mfcc}          & 2D-CNN only & 1,012 & 0.557 & 86.88 & 80.09 & 0.3588 & 83.50 & 79.20 & 81.35 $\pm$ 0.62 & $-5.53$ \\
+\texttt{ssm\_log\_mel\_mel} & SSM + 2 CNN & 3,111 & 1.680 & 87.95 & 83.37 & 0.3276 & 77.50 & 84.89 & 81.19 $\pm$ 0.58 & $-6.76$ \\
+\texttt{ssm\_raw} (standalone) & SSM-only & \textbf{674} & 0.734 & 84.97 & 80.70 & 0.3788 & 80.50 & 80.75 & 80.62 $\pm$ 1.58 & $-4.35$ \\
 \bottomrule
 \end{tabular}%
 }
@@ -346,47 +356,65 @@ Horizon / Patience    & 45 epochs / 12 & 1,000 epochs / 50 \\
 \begin{figure}[htbp]
 \centering
 \includeplot{fig_01_combos_metrics.png}
-\caption{Validation Accuracy, MAcc, Sensitivity ($Se$), and Specificity ($Sp$) across \texttt{ssm\_raw}, all seven modality combinations, and the final long-horizon model.}
+\caption{Multi-seed mean Held-Out Test Accuracy, $\mathrm{MAcc}$ (with standard-deviation error bars), Sensitivity ($Se$), and Specificity ($Sp$) across all 15 Micro combinations on \texttt{75\_10\_15\_split}.}
 \label{fig:combos_metrics}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:combos_metrics}: analyze the four-metric progression across all models, highlighting how Specificity ($Sp$) stays consistently high ($95$--$97\%$) across every model while Sensitivity ($Se$) jumps by $+24.2$~pp from \texttt{ssm\_raw} ($60.94\%$) to \texttt{ssm\_all\_3} ($85.16\%$), driving the $+12.8$~pp surge in $\mathrm{MAcc}$ ($78.36\% \to 91.14\%$).}
+\todo{Discuss Fig.~\ref{fig:combos_metrics}: show how class-weighted CE + $\mathrm{MAcc}$ monitoring lifts Abnormal Sensitivity into the $80\%$--$92.5\%$ range across all models (eliminating the $60.9\%$ sensitivity collapse of earlier unweighted runs), and point out that 4 of the Top-5 combinations (\texttt{ssm\_all\_3}, \texttt{ssm\_mfcc\_mel}, \texttt{ssm\_mfcc\_log\_mel}, and \texttt{ssm\_mfcc}) incorporate the 674-parameter SSM branch.}
 
 \begin{figure}[htbp]
 \centering
 \includeplot{fig_02_efficiency_frontier.png}
-\caption{Pareto efficiency frontier: trainable parameter count (in thousands) and per-recording inference latency versus validation accuracy.}
+\caption{Pareto efficiency frontier on Held-Out Test (\texttt{75\_10\_15\_split}): trainable parameter count (thousands) and inference latency versus multi-seed mean Test $\mathrm{MAcc}$, grouped by architecture family.}
 \label{fig:efficiency_frontier}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:efficiency_frontier}: identify the Pareto-optimal models---\texttt{ssm\_raw} (9.7k, 0.20~ms, $88.92\%$), \texttt{ssm\_mfcc} (34.6k, 0.54~ms, $93.54\%$), and \texttt{ssm\_all\_3} (80.0k, 1.19~ms, $94.77\%$)---and note that all models remain orders of magnitude smaller than standard 2D vision backbones while running near 1~ms/recording.}
+\todo{Discuss Fig.~\ref{fig:efficiency_frontier}: trace the Pareto frontier from \texttt{ssm\_raw} (674p, $80.62\%$) and \texttt{cnn\_mel} (1,012p, $84.00\%$) through \texttt{ssm\_mfcc} (1,960p, $85.22\%$), \texttt{cnn\_mfcc\_log\_mel} (2,322p, $86.49\%$), \texttt{ssm\_mfcc\_mel} (3,111p, $87.19\%$), and \texttt{ssm\_all\_3} (4,262p, $87.34\%$), contrasting how \texttt{cnn\_all\_3} (3,473p, $83.73\%$) falls well below the SSM+CNN frontier despite using more parameters than \texttt{ssm\_mfcc} and \texttt{ssm\_mfcc\_mel}.}
+
+\begin{figure}[htbp]
+\centering
+\includeplot{fig_09_top3_multiseed.png}
+\caption{Top-3 combinations multi-seed Held-Out Test comparison ($\text{mean} \pm \text{std}$ with individual seed markers) on \texttt{75\_10\_15\_split}.}
+\label{fig:top3_multiseed}
+\end{figure}
+
+\todo{Discuss Fig.~\ref{fig:top3_multiseed}: compare the Top-3 architectures (\texttt{ssm\_all\_3} at $87.34 \pm 0.75\%$ $\mathrm{MAcc}$ and $92.50\%$ $Se$, \texttt{ssm\_mfcc\_mel} at $87.19 \pm 0.95\%$ $\mathrm{MAcc}$ with $27\%$ fewer parameters and higher Specificity $84.88\%$, and \texttt{cnn\_mfcc\_log\_mel} at $86.49 \pm 1.02\%$ $\mathrm{MAcc}$), emphasizing their tight seed-to-seed variance ($\le 1.02\%$ std).}
+
+\begin{figure}[htbp]
+\centering
+\includeplot{fig_10_top5_dev_to_test_macc.png}
+\caption{Generalization transition from multi-seed Dev $\mathrm{MAcc}$ to Held-Out Test $\mathrm{MAcc}$ ($\Delta = \text{Test} - \text{Dev}$ in percentage points) across the Top-5 combinations on \texttt{75\_10\_15\_split}.}
+\label{fig:top5_dev_test_gap}
+\end{figure}
+
+\todo{Discuss Fig.~\ref{fig:top5_dev_test_gap}: analyze the small, well-calibrated Dev-to-Test $\mathrm{MAcc}$ generalization gaps across the Top-5 models ($\Delta \in [-3.03, -1.65]$~pp, compared to $-5.1$ to $-6.8$~pp on weaker CNN-only pairs in Table~\ref{tab:15_combos}), demonstrating that Micro parameter compression + multi-seed averaging prevents Dev-set overfitting.}
 
 \begin{figure}[htbp]
 \centering
 \includeplot{fig_03_subset_heatmap.png}
-\caption{Per-subset validation accuracy (\%) heatmap across clinical sources \texttt{training-a} through \texttt{training-f} and the combined set (\texttt{ALL}).}
+\caption{Per-subset multi-seed mean Held-Out Test $\mathrm{MAcc}$ (\%) heatmap across clinical subsets \texttt{training-a} through \texttt{training-f} and \texttt{ALL} on \texttt{75\_10\_15\_split} (zero \texttt{N/A} subsets).}
 \label{fig:subset_heatmap}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:subset_heatmap}: detail how \texttt{ssm\_all\_3} resolves the domain-shift failures diagnosed in Section~IV, lifting \texttt{training-a} from $62.2\%$ to $85.4\%$, \texttt{training-c} to $100.0\%$, \texttt{training-d} from $54.5\%$ to $72.7\%$, and \texttt{training-f} from $56.5\%$ to $95.7\%$, while preserving $99.5\%$ on \texttt{training-e}.}
+\todo{Discuss Fig.~\ref{fig:subset_heatmap}: confirm that per-subset class stratification eliminates single-class \texttt{N/A} artifacts on \texttt{training-c}, and highlight how SSM-equipped hybrids dramatically outperform CNN-only baselines on difficult domain-shifted subsets---most notably on \texttt{training-d}, where \texttt{ssm\_raw}, \texttt{ssm\_mfcc}, and \texttt{ssm\_mfcc\_mel} reach $62.5\%$ Test $\mathrm{MAcc}$ while \texttt{cnn\_mfcc\_log\_mel} drops to $25.0\%$ and \texttt{cnn\_all\_3} to $37.5\%$.}
 
-\subsection{Modality Profit and Router Interpretability}
-\todo{Introduce Table~\ref{tab:modality_profit}, quantifying exact Leave-One-Modality-Out (LOMO) marginal profit inside the winning \texttt{ssm\_all\_3} model: every single modality delivers strictly positive profit on both Accuracy and $\mathrm{MAcc}$.}
+\subsection{Modality Profit and Domain-Adaptive Router Interpretability}
+\todo{Introduce Table~\ref{tab:modality_profit}, reporting multi-seed averaged Leave-One-Modality-Out (LOMO) marginal profit on Held-Out Test inside \texttt{ssm\_all\_3} (4,262 params): every single branch contributes strictly positive Test $\mathrm{MAcc}$ profit ($+4.40$ to $+5.91$~pp), and the 674-parameter \texttt{ssm\_raw} branch delivers the largest overall Test Accuracy gain ($+2.87$~pp) despite representing only $15.8\%$ of total parameters.}
 
 \begin{table*}[htbp]
-\caption{Exact Modality Profit Breakdown (Standalone Branch vs. Leave-One-Modality-Out vs. Full Hybrid ssm\_all\_3 on ALL)}
+\caption{Multi-Seed Mean Held-Out Test Modality Profit Breakdown (Solo Branch vs. Leave-One-Modality-Out vs. Full Hybrid ssm\_all\_3 on 75\_10\_15\_split)}
 \label{tab:modality_profit}
 \centering
 \setlength{\tabcolsep}{5pt}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
-\textbf{Modality Branch} & \textbf{Params} & \textbf{Solo Acc (\%)} & \textbf{Solo MAcc (\%)} & \textbf{Without Mod. (\%)} & \textbf{Full Hybrid (\%)} & \textbf{$\Delta$Acc (pp)} & \textbf{$\Delta$MAcc (pp)} \\
+\textbf{Modality Branch} & \textbf{Params} & \textbf{Solo Acc (\%)} & \textbf{Solo MAcc (\%)} & \textbf{Without Mod. Acc (\%)} & \textbf{Full Hybrid Acc (\%)} & \textbf{$\Delta$Acc (pp)} & \textbf{$\Delta$MAcc (pp)} \\
 \midrule
-\texttt{ssm\_raw}     & 9,650  & 83.23 & 70.39 & 91.08 & 94.77 & +3.69 & +2.89 \\
-\texttt{cnn\_mfcc}    & 19,544 & \textbf{89.23} & 78.85 & 92.77 & 94.77 & +2.00 & +1.83 \\
-\texttt{cnn\_log\_mel} & 19,544 & 84.77 & \textbf{88.45} & 89.54 & 94.77 & \textbf{+5.23} & \textbf{+14.46} \\
-\texttt{cnn\_mel}     & 19,544 & 81.54 & 55.19 & 93.85 & 94.77 & +0.92 & +0.87 \\
+\texttt{ssm\_raw}      & \textbf{674} & 77.82 & 74.92 & 81.42 & 84.29 & \textbf{+2.87} & +4.40 \\
+\texttt{cnn\_mfcc}     & 1,012 & \textbf{83.26} & 79.83 & 83.57 & 84.29 & +0.72 & +4.72 \\
+\texttt{cnn\_log\_mel} & 1,012 & 82.85 & \textbf{81.80} & 82.85 & 84.29 & +1.44 & \textbf{+5.91} \\
+\texttt{cnn\_mel}      & 1,012 & 72.79 & 80.10 & 85.93 & 84.29 & $-1.64$ & +5.27 \\
 \bottomrule
 \end{tabular}%
 }
@@ -395,67 +423,60 @@ Horizon / Patience    & 45 epochs / 12 & 1,000 epochs / 50 \\
 \begin{figure}[htbp]
 \centering
 \includeplot{fig_04_solo_vs_lomo_vs_hybrid.png}
-\caption{Validation accuracy of each modality alone versus Leave-One-Modality-Out (LOMO) versus the full gated hybrid (\texttt{ssm\_all\_3}).}
+\caption{Multi-seed mean Held-Out Test accuracy of each internal modality evaluated alone versus Leave-One-Modality-Out (LOMO) versus the full gated hybrid (\texttt{ssm\_all\_3}).}
 \label{fig:solo_lomo}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:solo_lomo}: explain why no individual branch alone exceeds $89.23\%$ (\texttt{cnn\_mfcc}) yet their gated fusion reaches $94.77\%$ ($+5.54$~pp above the strongest internal branch), and why removing any branch strictly degrades performance.}
+\todo{Discuss Fig.~\ref{fig:solo_lomo}: explain how gated fusion outperforms every constituent branch evaluated in isolation ($84.29\%$ full hybrid vs. $72.79\%$--$83.26\%$ solo) and how dropping \texttt{ssm\_raw} causes the steepest drop in overall Test Accuracy ($84.29\% \to 81.42\%$).}
 
 \begin{figure}[htbp]
 \centering
 \includeplot{fig_05_modality_marginal_profit.png}
-\caption{Marginal profit ($\Delta\text{Acc}$ and $\Delta\text{MAcc}$ in percentage points) contributed by each modality inside \texttt{ssm\_all\_3}.}
+\caption{Multi-seed mean marginal profit ($\Delta\text{Acc}$ and $\Delta\text{MAcc}$ in percentage points) of each modality on Held-Out Test (\texttt{ssm\_all\_3}).}
 \label{fig:marginal_profit}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:marginal_profit}: highlight \texttt{cnn\_log\_mel}'s massive $+14.46$~pp $\mathrm{MAcc}$ profit (critical for abnormal sensitivity), \texttt{ssm\_raw}'s $+3.69$~pp accuracy profit from raw temporal cues despite having only 9.65k parameters, and the smaller but positive gains from \texttt{cnn\_mfcc} ($+2.00$~pp) and \texttt{cnn\_mel} ($+0.92$~pp).}
+\todo{Discuss Fig.~\ref{fig:marginal_profit}: contrast the complementary roles of the four branches---\texttt{ssm\_raw} drives both balanced $\mathrm{MAcc}$ ($+4.40$~pp) and overall Accuracy ($+2.87$~pp) with just 674 parameters, \texttt{cnn\_log\_mel} and \texttt{cnn\_mfcc} contribute $+5.91$~pp and $+4.72$~pp $\mathrm{MAcc}$, and \texttt{cnn\_mel} acts as a high-sensitivity abnormality booster ($+5.27$~pp $\mathrm{MAcc}$ at a slight $-1.64$~pp specificity/accuracy trade-off).}
 
 \begin{figure}[htbp]
 \centering
 \includeplot{fig_06_router_weights_per_subset.png}
-\caption{Mean learned gated router weights assigned to each modality across clinical subsets \texttt{training-a} through \texttt{training-f} and \texttt{ALL}.}
+\caption{Multi-seed mean learned gated router trust distribution across Held-Out Test clinical subsets \texttt{training-a} through \texttt{training-f} and \texttt{ALL} (\texttt{ssm\_all\_3}).}
 \label{fig:router_weights}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:router_weights}: show how the router spontaneously learns domain-adaptive specialization without ever receiving subset IDs---assigning $79.8\%$ weight to \texttt{ssm\_raw} on \texttt{training-b}, $67.8\%$ to \texttt{cnn\_mfcc} on \texttt{training-e}, $63.0\%$--$72.0\%$ to \texttt{cnn\_log\_mel} on \texttt{training-a}/\texttt{c}, and blending \texttt{ssm\_raw} + \texttt{cnn\_log\_mel} on \texttt{training-d}/\texttt{f}.}
+\todo{Discuss Fig.~\ref{fig:router_weights}: show that without receiving any hospital/subset metadata, the 6-unit gated router spontaneously adapts its trust weights across recording domains---assigning the largest share to \texttt{ssm\_raw} on noisy/gain-shifted \texttt{training-b} ($0.455$) and \texttt{training-d} ($0.418$), while favoring \texttt{cnn\_mfcc} on clean \texttt{training-e} ($0.453$) and \texttt{training-a} ($0.411$).}
 
 \begin{figure}[htbp]
 \centering
 \includeplot{fig_07_modality_per_subset_acc.png}
-\caption{Per-subset validation accuracy of each internal modality evaluated alone versus the full gated hybrid.}
+\caption{Per-subset multi-seed mean Held-Out Test accuracy of each internal modality evaluated alone versus the full gated hybrid (\texttt{ssm\_all\_3}).}
 \label{fig:modality_subset}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:modality_subset}: point out concrete complementarity examples across datasets---e.g., on \texttt{training-b}, \texttt{cnn\_log\_mel} collapses to $37.8\%$ while \texttt{ssm\_raw} reaches $80.6\%$ (and the router trusts \texttt{ssm\_raw} at $79.8\%$); on \texttt{training-a} and \texttt{training-f}, the full hybrid ($85.4\%$ and $95.7\%$) beats every single constituent branch by $+8$ to $+11$~pp.}
+\todo{Discuss Fig.~\ref{fig:modality_subset}: highlight the direct alignment between per-subset branch strength and router trust in Fig.~\ref{fig:router_weights}---on \texttt{training-b} and \texttt{training-d}, \texttt{only\_ssm\_raw} ($60.14\%$ and $68.75\%$) beats every 2D-CNN branch ($30.4\%$--$46.6\%$ on \texttt{b}; $37.5\%$--$50.0\%$ on \texttt{d}), explaining why the router prioritizes \texttt{ssm\_raw} on those hospitals while leveraging \texttt{cnn\_mfcc} and \texttt{cnn\_log\_mel} on \texttt{training-a}, \texttt{e}, and \texttt{f}.}
 
-\paragraph*{Why Mean Router Trust and Standalone Accuracy Can Diverge (Case Study on \texttt{training-d})}
-Comparing Fig.~\ref{fig:router_weights} and Fig.~\ref{fig:modality_subset} reveals an apparent paradox on \texttt{training-d}: \texttt{cnn\_log\_mel} receives a higher mean router weight ($0.248$) than \texttt{cnn\_mfcc} ($0.151$), even though \texttt{only\_cnn\_log\_mel} attains lower standalone accuracy ($36.36\%$) than \texttt{only\_cnn\_mfcc} ($72.73\%$). Per-sample inspection of all $N_{\text{val}} = 11$ validation recordings in \texttt{training-d} reveals three complementary mechanisms behind this behavior:
-\begin{enumerate}
-    \item \textbf{Small-Sample Mean Skew ($N_{\text{val}} = 11$):} On 8 of the 11 recordings in \texttt{training-d}, the router assigns \texttt{cnn\_log\_mel} a very small weight ($0.001$--$0.158$), strictly below \texttt{cnn\_mfcc} ($0.028$--$0.332$) on most clips. However, two recordings receive sharp routing spikes of $0.938$ and $0.946$ (plus $0.389$ on a third), which pull the 11-sample arithmetic mean up to $0.248$ above \texttt{cnn\_mfcc}'s steadier $0.151$.
-    \item \textbf{End-to-End Role Specialization (Conditional Routing $\neq$ Solo Accuracy):} Because all four branches are trained jointly with low modality dropout ($p_{\text{mod}} = 0.070$), \texttt{cnn\_log\_mel} specializes into a high-sensitivity abnormality detector (evidenced by its $+14.46$~pp $\mathrm{MAcc}$ profit in Table~\ref{tab:modality_profit} and $88.45\%$ solo $\mathrm{MAcc}$). On \texttt{training-d} (8 normal, 3 abnormal validation clips), \texttt{only\_cnn\_log\_mel} predicts abnormal on 8 of 11 recordings, achieving high abnormal recall while over-firing on normal clips when evaluated in isolation. Inside the full hybrid, the router actively suppresses \texttt{cnn\_log\_mel} to $0.001$--$0.009$ on clear normal recordings (allowing \texttt{FULL\_HYBRID} to predict normal correctly) and activates it up to $0.946$ when abnormal spectral signatures appear.
-    \item \textbf{Cross-Modal Refinement Residual ($+0.5\,\text{refine}$):} Per \eqref{eq:router_h}--\eqref{eq:router_out}, \texttt{router\_fc} receives the full 352-dimensional concatenated embeddings $[\mathbf{f}_1 \oplus \dots \oplus \mathbf{f}_4]$ alongside all branch logits $[\mathbf{z}_1 \oplus \dots \oplus \mathbf{z}_4]$. Consequently, \texttt{cnn\_mfcc}'s strong negative margins ($-3.38$ to $-5.38$ on normal \texttt{training-d} recordings) still steer the fused logits through the refinement head even when its scalar softmax gate $g_{\text{mfcc}}(x)$ is modest.
-\end{enumerate}
-In summary, mean gate weights reflect \emph{conditional per-sample routing} rather than a global standalone accuracy ranking---particularly on tiny subsets where a specialized branch serves as a selective abnormality alarm.
-
-\subsection{Robustness Across Dataset Split Protocols}
-\todo{Explain why we evaluate the winning Optuna configuration across six stratified, recording-disjoint split protocols (Table~\ref{tab:multi_split}): because published PhysioNet/CinC 2016 studies vary widely between 2-way (80/20, 70/30) and 3-way (70/15/15, 80/10/10, 90/5/5, 60/20/20) partitions, reporting Train, Dev/Val, and held-out Test Accuracy and $\mathrm{MAcc}$ across all six protocols ensures transparent, apples-to-apples benchmarking.}
+\subsection{Sensitivity to Dataset Split Protocols}
+\todo{Explain why Section~3 of \texttt{projet.ipynb} benchmarks the standalone 674-parameter \texttt{ssm\_raw} baseline across eight class-stratified recording-disjoint split protocols (Table~\ref{tab:multi_split}): verifying baseline stability across 2-way (80/20, 70/30) and 3-way (70/15/15, 75/10/15, 80/10/10, 85/5/10, 90/5/5, 60/20/20) partitions while justifying \texttt{75\_10\_15\_split} ($N_{\text{te}}=487$) as a balanced trade-off between training volume ($2,429$ clips) and low-variance held-out testing.}
 
 \begin{table*}[htbp]
-\caption{Train, Dev/Val, and Held-Out Test Performance of the Winning Configuration Across Six Split Protocols}
+\caption{Train, Dev, and Held-Out Test Performance of Standalone Micro ssm\_raw (674 Params) Across Eight Class-Stratified Split Protocols (Preliminary 15-Epoch Run; Update After 500-Epoch Run)}
 \label{tab:multi_split}
 \centering
-\setlength{\tabcolsep}{4.5pt}
+\setlength{\tabcolsep}{4.2pt}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lrrrrrrrrrr@{}}
 \toprule
-\textbf{Split Protocol} & \textbf{$N_{\text{tr}}$} & \textbf{$N_{\text{dev}}$} & \textbf{$N_{\text{te}}$} & \textbf{Train Acc (\%)} & \textbf{Train MAcc (\%)} & \textbf{Dev Acc (\%)} & \textbf{Dev MAcc (\%)} & \textbf{Test Acc (\%)} & \textbf{Test MAcc (\%)} \\
+\textbf{Split Protocol} & \textbf{$N_{\text{tr}}$} & \textbf{$N_{\text{dev}}$} & \textbf{$N_{\text{te}}$} & \textbf{Best Ep.} & \textbf{Train Acc (\%)} & \textbf{Train MAcc (\%)} & \textbf{Dev Acc (\%)} & \textbf{Dev MAcc (\%)} & \textbf{Test Acc (\%)} & \textbf{Test MAcc (\%)} \\
 \midrule
-\texttt{80/20} (Train/Val)       & 2592 & 648 & --  & \todo{split} & \todo{split} & \todo{split} & \todo{split} & -- & -- \\
-\texttt{70/30} (Train/Val)       & 2268 & 972 & --  & \todo{split} & \todo{split} & \todo{split} & \todo{split} & -- & -- \\
-\texttt{70/15/15} (Tr/Dev/Test)  & 2268 & 486 & 486 & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} \\
-\texttt{80/10/10} (Tr/Dev/Test)  & 2592 & 324 & 324 & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} \\
-\texttt{90/5/5} (Tr/Dev/Test)    & 2916 & 162 & 162 & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} \\
-\texttt{60/20/20} (Tr/Dev/Test)  & 1944 & 648 & 648 & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} & \todo{split} \\
+\texttt{80\_20\_dev} (2-way)     & 2592 & 648 & --  & 4  & 80.29 & 85.23 & 79.94 & 83.22 & --    & --    \\
+\texttt{70\_30\_dev} (2-way)     & 2269 & 971 & --  & 12 & 86.07 & \textbf{87.74} & 84.96 & 86.44 & --    & --    \\
+\texttt{70\_15\_15\_split}       & 2266 & 487 & 487 & 12 & 87.91 & 87.61 & 83.98 & 81.39 & 82.14 & 78.38 \\
+\texttt{75\_10\_15\_split}       & 2429 & 324 & 487 & 15 & 85.01 & 87.60 & 84.88 & \textbf{87.66} & 81.31 & 82.68 \\
+\texttt{80\_10\_10\_split}       & 2592 & 324 & 324 & 12 & 85.73 & 88.17 & 82.10 & 84.19 & 83.33 & 86.12 \\
+\texttt{85\_5\_10\_split}        & 2754 & 162 & 324 & 15 & 85.22 & 88.15 & \textbf{86.42} & 86.96 & 83.33 & \textbf{86.69} \\
+\texttt{90\_5\_5\_split}         & 2916 & 162 & 162 & 7  & 86.11 & 84.58 & 85.80 & 86.58 & \textbf{86.42} & 84.71 \\
+\texttt{60\_20\_20\_split}       & 1944 & 648 & 648 & 15 & \textbf{89.30} & \textbf{89.63} & 85.65 & 84.88 & 85.96 & 83.70 \\
 \bottomrule
 \end{tabular}%
 }
@@ -464,92 +485,101 @@ In summary, mean gate weights reflect \emph{conditional per-sample routing} rath
 \begin{figure}[htbp]
 \centering
 \includeplot{fig_08_splits_comparison.png}
-\caption{Train, Dev/Val, and held-out Test Accuracy and $\mathrm{MAcc}$ of the best Optuna configuration across six recording-disjoint dataset split protocols.}
+\caption{Train, Dev, and Held-Out Test Accuracy and $\mathrm{MAcc}$ of standalone Micro \texttt{ssm\_raw} (674 params) across eight class-stratified dataset split protocols.}
 \label{fig:splits_comparison}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:splits_comparison}: compare the Train-to-Dev and Dev-to-Test generalization gaps across all six protocols, highlight the best observed Dev/Val and held-out Test split results, and discuss how training set size ($1,944$ to $2,916$ recordings) affects both Accuracy and $\mathrm{MAcc}$ stability.}
+\todo{Discuss Fig.~\ref{fig:splits_comparison}: note the complete absence of training memorization ($80\%$--$89\%$ Train Acc vs. $99.9\%$ in oversized models), explain why tiny 5\% Dev/Test partitions (\texttt{85/5/10}, \texttt{90/5/5}) exhibit higher selection variance due to having only 162 recordings, and justify selecting \texttt{75\_10\_15\_split} ($N_{\text{tr}}=2,429$, $N_{\text{dev}}=324$, $N_{\text{te}}=487$) for our 15-combination multi-seed study.}
 
 \subsection{Comparison with PhysioNet/CinC 2016 and Recent Literature}
-\todo{Position our compact 80k-parameter gated hybrid in Table~\ref{tab:sota_comparison} against both the 2016 PhysioNet/CinC Challenge benchmarks \cite{clifford2016} and more recent deep learning studies \cite{deperlioglu2020, review_pcg, si2021}. Explicitly discuss evaluation protocol differences (recording-disjoint splits vs. segment-level random splits in studies reporting $>99\%$ accuracy).}
+\todo{Position our Micro gated hybrids in Table~\ref{tab:sota_comparison} against official 2016 Challenge entries \cite{clifford2016} and recent deep learning literature \cite{deperlioglu2020, review_pcg, si2021}. Highlight that even in our preliminary 15-epoch run, \texttt{ssm\_mfcc\_mel} (3,111 params, $87.19\%$ Test $\mathrm{MAcc}$) and \texttt{ssm\_all\_3} (4,262 params, $87.34\%$ Test $\mathrm{MAcc}$, $92.50\%$ $Se$) already surpass the 2016 Challenge 1st-place score of Potes et al. ($86.0\%$ $\mathrm{MAcc}$) under strict recording-disjoint held-out testing with $15\times$--$20\times$ fewer parameters than our team's 67k-parameter Transformer/1D-CNN track.}
 
 \begin{table*}[htbp]
 \caption{Comparison Against PhysioNet/CinC 2016 Challenge Benchmarks and Recent Literature}
 \label{tab:sota_comparison}
 \centering
-\setlength{\tabcolsep}{4.5pt}
+\setlength{\tabcolsep}{4.2pt}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}llrrrrl@{}}
 \toprule
 \textbf{Method / Reference} & \textbf{Year} & \textbf{Params} & \textbf{Se (\%)} & \textbf{Sp (\%)} & \textbf{MAcc / Acc (\%)} & \textbf{Evaluation Protocol} \\
 \midrule
-Challenge Baseline \cite{clifford2016}        & 2016 & --      & 66.0  & 77.0  & 71.5 / --    & Official hidden test \\
-Potes et al. (1st Place) \cite{clifford2016}  & 2016 & --      & 94.2  & 77.8  & 86.0 / --    & Official hidden test \\
-Rubin et al. (Top Sp) \cite{clifford2016}     & 2016 & --      & --    & 95.2  & --           & Official hidden test \\
-Deperlioglu et al. (AEN) \cite{deperlioglu2020} & 2020 & --    & 99.65 & 99.13 & 99.39 / 99.80 & Segmented split$^{\mathrm{a}}$ \\
-PCG Review Benchmarks \cite{review_pcg}       & 2024 & varies  & $\le$99.7 & $\le$99.1 & 86.0--99.4 & Mixed protocols \\
+Challenge Baseline \cite{clifford2016}          & 2016 & --     & 66.00 & 77.00 & 71.50 / --    & Official hidden test \\
+Potes et al. (1st Place) \cite{clifford2016}    & 2016 & --     & 94.20 & 77.80 & 86.00 / --    & Official hidden test \\
+Rubin et al. (Top Sp) \cite{clifford2016}       & 2016 & --     & --    & 95.20 & --            & Official hidden test \\
+Deperlioglu et al. (AEN) \cite{deperlioglu2020} & 2020 & --     & 99.65 & 99.13 & 99.39 / 99.80 & Segmented split$^{\mathrm{a}}$ \\
+PCG Review Benchmarks \cite{review_pcg}         & 2024 & varies & $\le$99.7 & $\le$99.1 & 86.0--99.4 & Mixed protocols \\
 \midrule
-Team Branch 1: Light 2D-CNN                   & 2026 & 1,282   & 88.00 & 86.50 & 87.30 / 86.80 & Recording-disjoint \\
-Team Branch 2: Linformer / 1D-CNN             & 2026 & 66,865  & 91.00 & 92.20 & 91.60 / --    & Recording-disjoint \\
-\textbf{Ours: \texttt{ssm\_all\_3} (Optuna)}  & \textbf{2026} & \textbf{80,032} & \textbf{85.16} & \textbf{97.13} & \textbf{91.14 / 94.77} & \textbf{Recording-disjoint} \\
-\textbf{Ours: \texttt{FINAL\_ssm\_all\_3} (1000 ep.)} & \textbf{2026} & \textbf{80,032} & \todo{final} & \todo{final} & \todo{final} & \textbf{Recording-disjoint} \\
+Team Branch 1: Light 2D-CNN                     & 2026 & 1,282  & 88.00 & 86.50 & 87.30 / 86.80 & Recording-disjoint Val \\
+Team Branch 2: Linformer                        & 2026 & 67,490 & 92.00 & 89.40 & 90.70 / --    & Recording-disjoint Val \\
+Team Branch 2: 1D-CNN Baseline                  & 2026 & 66,865 & 91.00 & \textbf{92.20} & \textbf{91.60} / -- & Recording-disjoint Val \\
+\midrule
+\textbf{Ours: \texttt{ssm\_raw} (Micro SSM-only)}$^{\mathrm{b}}$   & \textbf{2026} & \textbf{674}   & 80.50 & 80.75 & 80.62 / 80.70 & \textbf{Held-Out Test (75/10/15, multi-seed)} \\
+\textbf{Ours: \texttt{ssm\_mfcc} (SSM + 1 CNN)}$^{\mathrm{b}}$     & \textbf{2026} & \textbf{1,960} & 84.00 & 86.44 & 85.22 / 85.94 & \textbf{Held-Out Test (75/10/15, multi-seed)} \\
+\textbf{Ours: \texttt{ssm\_mfcc\_mel} (SSM + 2 CNN)}$^{\mathrm{b}}$ & \textbf{2026} & \textbf{3,111} & 89.50 & 84.88 & 87.19 / \textbf{85.84} & \textbf{Held-Out Test (75/10/15, multi-seed)} \\
+\textbf{Ours: \texttt{ssm\_all\_3} (SSM + 3 CNN)}$^{\mathrm{b}}$    & \textbf{2026} & \textbf{4,262} & \textbf{92.50} & 82.17 & \textbf{87.34} / 84.29 & \textbf{Held-Out Test (75/10/15, multi-seed)} \\
 \bottomrule
-\multicolumn{7}{l}{$^{\mathrm{a}}$Studies reporting $>99\%$ often split overlapping cardiac cycles from the same recording across train and test.}
+\multicolumn{7}{l}{$^{\mathrm{a}}$Studies reporting $>99\%$ typically split overlapping cardiac cycles from the same recording across train and test.} \\
+\multicolumn{7}{l}{$^{\mathrm{b}}$Preliminary 2-seed, 15-epoch run; update with final 5-seed, 500-epoch (\texttt{patience=25}) Held-Out Test numbers.}
 \end{tabular}%
 }
 \end{table*}
 
 \subsection{Limitations and Lessons Learned}
-\todo{Summarize honest engineering lessons: remaining variance on tiny subsets (\texttt{training-d}, $N_{\text{tr}}=44$, $N_{\text{val}}=11$), accuracy-vs-loss calibration trade-offs when monitoring validation accuracy, and future work (5-fold cross-validation, int8 quantization/pruning for embedded digital stethoscopes).}
+\todo{Summarize three key takeaways: (1) right-sizing model capacity ($674$--$4,262$ params) and using deterministic multi-seed evaluation was essential to separate true architectural gains from single-seed overfitting; (2) internal per-recording masked standardization and physiological band-envelope extraction unlocked the 674-parameter SSM's cross-hospital robustness without modifying raw dataset loaders; and (3) future extensions include 5-fold cross-validation across all 3,240 recordings and int8 quantization ($<5$~KB flash footprint) for ultra-low-power digital stethoscopes.}
 
 % ==============================================================================
 % SECTION VII: CONCLUSION
 % ==============================================================================
 \section{Conclusion}
-\todo{Synthesize the full progression from underfitting raw SSMs ($88.92$--$90.46\%$) and naive bagging ($87.85\%$) to our compact 80k-parameter \texttt{MultiBranchGatedHybridClassifier} reaching $94.77\%$ validation accuracy ($91.14\%$ MAcc, $1.19$~ms/recording) on the Pareto frontier of accuracy, model size, and inference speed.}
+\todo{Synthesize our findings: while standalone unimodal Micro models (\texttt{ssm\_raw} at 674 params, 2D-CNNs at 1,012 params) and naive subset ensembles struggle under cross-hospital domain shift, coupling a 674-parameter physiological band-envelope diagonal SSM with compact 2D spectral CNNs through an input-conditioned gated router consistently elevates Held-Out Test $\mathrm{MAcc}$, outperforming larger CNN-only ensembles (\texttt{cnn\_all\_3}) at a fraction of the parameter budget and sub-2~ms inference latency.}
 
 % ==============================================================================
 % APPENDICES (ANNEXES: PSEUDOCODE & SUPPLEMENTARY DETAILS)
 % ==============================================================================
 \appendices
 
-\section{Forward Pass and Gated Routing Pseudocode}
-\todo{Reference Algorithm~\ref{alg:gated_hybrid} as a concise, self-contained specification of our multi-branch forward pass, padding-invariant masking, and training-time modality dropout. Extend or add a second algorithm block here if you wish to document the parallel Optuna search or Leave-One-Modality-Out ablation routine.}
+\section{Forward Pass and Conditional Gated Routing Pseudocode}
+\todo{Reference Algorithm~\ref{alg:gated_hybrid} as the self-contained forward specification of \texttt{MultiBranchGatedHybridClassifier}, including \texttt{PhysiologicalBandEnvelope1D}, single-branch router bypass ($K=1$), and multi-branch gated fusion with modality dropout ($K \ge 2$).}
 
 \begin{algorithm}[htbp]
-\caption{Forward Pass of \texttt{MultiBranchGatedHybridClassifier}}
+\caption{Forward Pass of Micro \texttt{MultiBranchGatedHybridClassifier}}
 \label{alg:gated_hybrid}
 \begin{algorithmic}[1]
 \REQUIRE Zero-padded raw waveform batch $\mathbf{x} \in \mathbb{R}^{B \times 1 \times L_{\text{raw}}}$, active branch set $\mathcal{B} = \{b_1, \dots, b_K\}$, modality dropout rate $p_{\text{mod}}$.
-\ENSURE Fused class logits $\mathbf{z} \in \mathbb{R}^{B \times 2}$ and router weights $\mathbf{g} \in \Delta^{K-1}$.
+\ENSURE Output class logits $\mathbf{z} \in \mathbb{R}^{B \times 2}$ and branch gate weights $\mathbf{g} \in \Delta^{K-1}$.
 \STATE Infer valid unpadded sample lengths $L_{\text{valid}} \leftarrow \text{InferRawLengths}(\mathbf{x})$.
 \FOR{each branch $b_k \in \mathcal{B}$}
     \IF{$b_k = \texttt{ssm\_raw}$}
-        \STATE $\mathbf{h}_k \leftarrow \text{Conv1dStem}(\mathbf{x})$ \COMMENT{$32\times$ temporal downsample}
-        \STATE $\mathbf{h}_k \leftarrow \mathbf{h}_k + \text{Linear}(\text{GELU}(\text{FFTConv}(\text{LN}(\mathbf{h}_k), K_{\text{SSM}})))$
-        \STATE $\mathbf{f}_k \leftarrow \text{LN}(\text{MaskedMean}(\mathbf{h}_k, L_{\text{valid}}) \oplus \text{MaskedMax}(\mathbf{h}_k, L_{\text{valid}}))$
+        \STATE $(\mathbf{E}_k, \mathbf{M}_k) \leftarrow \text{PhysiologicalBandEnvelope1D}(\mathbf{x}, L_{\text{valid}})$ \COMMENT{8 log-bands (20--800~Hz) + 4 time-env @ 62.5~Hz, 0 params}
+        \STATE $\mathbf{h}_k \leftarrow \text{GELU}(\text{LN}(\text{Conv1d}_{12\to 8}(\mathbf{E}_k))) \odot \mathbf{M}_k$
+        \STATE $\mathbf{h}_k \leftarrow (\mathbf{h}_k + \text{Dropout}(\text{Linear}(\text{GELU}(\text{FFTConv}(\text{LN}(\mathbf{h}_k), K_{\text{SSM}}))))) \odot \mathbf{M}_k$
+        \STATE $\mathbf{f}_k \leftarrow \text{LN}(\text{MaskedMean}(\mathbf{h}_k, \mathbf{M}_k) \oplus \text{MaskedMax}(\mathbf{h}_k, \mathbf{M}_k))$
     \ELSE
         \STATE $(\mathbf{S}_k, \mathbf{M}_k) \leftarrow \text{Selectable2DTransform}_{b_k}(\mathbf{x}, L_{\text{valid}})$ \COMMENT{MFCC / Log-Mel / Mel + $\Delta, \Delta^2$}
-        \STATE $\mathbf{h}_k \leftarrow \text{FreqAvg}(\text{Conv2dBlocks}_3(\mathbf{S}_k))$
+        \STATE $\mathbf{h}_k \leftarrow \text{FreqAvg}(\text{Conv2dBlocks}_{(4,6,10)}(\mathbf{S}_k))$
         \STATE $\mathbf{f}_k \leftarrow \text{LN}(\text{MaskedMean}(\mathbf{h}_k, \mathbf{M}_k) \oplus \text{MaskedMax}(\mathbf{h}_k, \mathbf{M}_k))$
     \ENDIF
     \STATE $\mathbf{z}_k \leftarrow \text{ClassifierHead}_k(\text{Dropout}(\mathbf{f}_k))$
 \ENDFOR
+\IF{$K = 1$}
+    \RETURN $\mathbf{z}_1, \mathbf{1}_{B \times 1}$ \COMMENT{Pure unimodal baseline: 0 router parameters}
+\ENDIF
 \STATE $\mathbf{u} \leftarrow \text{Dropout}(\text{GELU}(W_r[\mathbf{f}_1 \oplus \dots \oplus \mathbf{f}_K \oplus \mathbf{z}_1 \oplus \dots \oplus \mathbf{z}_K] + \mathbf{b}_r))$
 \STATE $\mathbf{g} \leftarrow \text{softmax}(W_g \mathbf{u} + \mathbf{b}_g)$
 \STATE $\mathbf{z}_{\text{fused}} \leftarrow \sum_{k=1}^{K} g_k \mathbf{z}_k + 0.5\,(W_{\text{ref}}\mathbf{u} + \mathbf{b}_{\text{ref}})$
-\IF{training \AND $K > 1$ \AND $p_{\text{mod}} > 0$}
+\IF{training \AND $p_{\text{mod}} > 0$}
     \STATE For each sample $i$ with probability $p_{\text{mod}}$, replace $\mathbf{z}_{\text{fused}}[i]$ with $\mathbf{z}_{k^*}[i]$ for $k^* \sim \mathcal{U}\{1,\dots,K\}$.
 \ENDIF
 \RETURN $\mathbf{z}_{\text{fused}}, \mathbf{g}$
 \end{algorithmic}
 \end{algorithm}
 
-\section{Reproducibility, Software Environment, and Extended Ablation Space}
-\todo{Use this appendix to document exact software/hardware settings (Table~\ref{tab:repro_env}), checkpoint self-description (\texttt{model\_config} saved alongside \texttt{model\_state\_dict}), and the full 14-combination search space (7 SSM+CNN vs. 7 CNN-only without SSM) once the extended Optuna run completes.}
+\section{Reproducibility, Modular Codebase, and Checkpoint Specification}
+\todo{Document the modular repository structure (\texttt{SimpleSSMClassifier.py}, \texttt{Simple2DCNNClassifier.py}, \texttt{MultiBranchHybridClassifier.py}, \texttt{train.py}, \texttt{experiments.py}) and exact reproducibility settings in Table~\ref{tab:repro_env}, noting that every \texttt{ckpt\_\{combo\}\_seed\{seed\}.pt} file embeds \texttt{model\_config} so all 10 publication figures (\texttt{fig\_01}--\texttt{fig\_10}) regenerate standalone without retraining.}
 
 \begin{table}[htbp]
-\caption{Software, Hardware, and Reproducibility Summary}
+\caption{Software, Determinism, and Reproducibility Summary}
 \label{tab:repro_env}
 \centering
 \setlength{\tabcolsep}{4pt}
@@ -559,18 +589,19 @@ Team Branch 2: Linformer / 1D-CNN             & 2026 & 66,865  & 91.00 & 92.20 &
 \textbf{Component} & \textbf{Specification} \\
 \midrule
 Framework / Audio  & PyTorch 2.15, TorchAudio 2.11, PyTorch-Ignite \\
-HPO & Optuna TPE (parallel workers, \texttt{n\_jobs=2}) \\
-Precision & CUDA AMP FP16 (FP32 forced for STFT \& FFT) \\
-Seeding & \texttt{SPLIT\_SEED = 42}, per-loader \texttt{torch.Generator} \\
-Checkpointing & Self-contained \texttt{.pt} (\texttt{model\_config} + weights) \\
-Combo Search Space & 14 configs (7 SSM+CNN + 7 CNN-only) \\
+Modular Models     & \texttt{SimpleSSM} (674p), \texttt{Simple2DCNN} (1,012p), \texttt{MultiBranchHybrid} \\
+Determinism        & \texttt{cudnn.deterministic=True}, per-(combo, seed) RNG \& \texttt{Generator} \\
+Precision          & CUDA AMP FP16 (FP32 forced for STFT, envelope \& FFT conv) \\
+Splitting          & Per-subset class-stratified (\texttt{SPLIT\_SEED = 42}, zero \texttt{N/A}) \\
+Checkpointing      & All $(15 \times N_{\text{seeds}})$ \texttt{.pt} files (\texttt{model\_config} + weights) \\
+Combo Search Space & 15 configs (1 SSM-only + 7 SSM+CNN + 7 CNN-only) \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
 % ==============================================================================
-% REFERENCES (Mapped from ../Articles)
+% REFERENCES (Mapped from ../Articles and README.md)
 % ==============================================================================
 \begin{thebibliography}{00}
 

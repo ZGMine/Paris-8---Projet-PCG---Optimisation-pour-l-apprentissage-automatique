@@ -221,10 +221,10 @@ Initial Raw S4D (B3)     & Raw 2~kHz   & 16,482 & 66.4 & 96.4 & 81.4 \\
 \todo{Present the modular design of \texttt{MultiBranchGatedHybridClassifier} (implemented across \texttt{SimpleSSMClassifier.py}, \texttt{Simple2DCNNClassifier.py}, and \texttt{MultiBranchHybridClassifier.py}): (1) untouched raw audio input $[B, 1, L_{\text{raw}}]$ with padding-masked, per-recording standardized internal frontends; (2) ultra-compact Micro backbones (674-param 1D SSM vs. 1,012-param 2D-CNNs); and (3) conditional $K$-branch gated routing that automatically bypasses router parameters when $K=1$ for fair unimodal baselines.}
 
 \subsection{Architectural Specification and Micro Parameter Budget}
-\todo{Walk through Table~\ref{tab:arch_spec}, verifying every layer shape, normalization choice, and exact parameter count ($674 + 3 \times 1,012 + 552 = 4,262$ total trainable parameters for \texttt{ssm\_all\_3}, or $1,960$ parameters for 2-branch \texttt{ssm+cnn} hybrids).}
+\todo{Walk through Table~\ref{tab:arch_spec}, verifying every layer shape, normalization choice, and exact parameter count ($674 + 3 \times 1,012 + 552 = 4,262$ total trainable parameters for \texttt{Full\_Combination}, or $1,960$ parameters for 2-branch \texttt{ssm+cnn} hybrids).}
 
 \begin{table*}[htbp]
-\caption{Complete Architectural Specification of Micro MultiBranchGatedHybridClassifier (ssm\_all\_3, 4,262 Total Parameters)}
+\caption{Complete Architectural Specification of Micro MultiBranchGatedHybridClassifier (Full\_Combination, 4,262 Total Parameters)}
 \label{tab:arch_spec}
 \centering
 \setlength{\tabcolsep}{4pt}
@@ -253,7 +253,7 @@ Initial Raw S4D (B3)     & Raw 2~kHz   & 16,482 & 66.4 & 96.4 & 81.4 \\
  & Gate Head & \texttt{Linear}(6$\to$4) + \texttt{softmax} & $[B, 4]$ & 28 & 0.66 \\
  & Refinement Head & \texttt{Linear}(6$\to$2) (scaled by $0.5$) & $[B, 2]$ & 14 & 0.33 \\
 \midrule
-\textbf{Total (\texttt{ssm\_all\_3})} & \textbf{1 SSM + 3 CNN + Router} & \textbf{All 4 Micro branches active end-to-end (18.8$\times$ smaller than 80k v1)} & $[B, 2]$ & \textbf{4,262} & \textbf{100.00} \\
+\textbf{Total (\texttt{Full\_Combination})} & \textbf{1 SSM + 3 CNN + Router} & \textbf{All 4 Micro branches active end-to-end (18.8$\times$ smaller than 80k v1)} & $[B, 2]$ & \textbf{4,262} & \textbf{100.00} \\
 \bottomrule
 \end{tabular}%
 }
@@ -281,7 +281,7 @@ y = \mathcal{F}^{-1}\!\left(\mathcal{F}(x) \odot \mathcal{F}(K)\right)_{1:L'} + 
 \end{equation}
 
 \subsection{Input-Conditioned Gated Router and Pure Single-Branch Bypass}
-\todo{Describe the conditional routing rule: for single-branch baselines ($K=1$: \texttt{ssm\_raw}, \texttt{cnn\_mfcc}, \texttt{cnn\_log\_mel}, \texttt{cnn\_mel}), the router is omitted ($0$ router parameters) so unimodal backbones are benchmarked without extra MLP capacity. For $K \ge 2$, the 2-layer router fuses branch embeddings $\mathbf{f}_k$ and logits $\mathbf{z}_k$ via \eqref{eq:router_h}--\eqref{eq:router_out}:}
+\todo{Describe the conditional routing rule: for single-branch baselines ($K=1$: \texttt{SSM\_RAW}, \texttt{MFCC}, \texttt{LOG-MEL}, \texttt{MEL}), the router is omitted ($0$ router parameters) so unimodal backbones are benchmarked without extra MLP capacity. For $K \ge 2$, the 2-layer router fuses branch embeddings $\mathbf{f}_k$ and logits $\mathbf{z}_k$ via \eqref{eq:router_h}--\eqref{eq:router_out}:}
 \begin{align}
 \mathbf{u}(x) &= \mathrm{GELU}\!\left(W_r \big[\mathbf{f}_1 \oplus \dots \oplus \mathbf{f}_K \oplus \mathbf{z}_1 \oplus \dots \oplus \mathbf{z}_K\big] + \mathbf{b}_r\right), \label{eq:router_h} \\
 \mathbf{g}(x) &= \mathrm{softmax}\!\left(W_g \mathbf{u}(x) + \mathbf{b}_g\right) \in \Delta^{K-1}, \label{eq:router_g} \\
@@ -321,7 +321,7 @@ Horizon / Patience    & 15 epochs / 5 & 500 epochs / 25 \\
 \section{Experimental Results and Analysis}
 
 \subsection{Full 15-Combination Ablation: SSM+CNN Hybrids vs. CNN-Only Baselines}
-\todo{Introduce Table~\ref{tab:15_combos} (currently populated with the deterministic 2-seed, 15-epoch validation run on Held-Out Test of \texttt{75\_10\_15\_split}; refresh values after the 500-epoch, 5-seed full run). Emphasize the central empirical finding: adding the 674-parameter \texttt{ssm\_raw} branch improves Test $\mathrm{MAcc}$ and Accuracy over the corresponding CNN-only baseline across nearly every pairing---e.g., \texttt{cnn\_mfcc} ($81.35\%$) $\to$ \texttt{ssm\_mfcc} ($85.22\%$, $+3.87$~pp $\mathrm{MAcc}$ at 1,960 params), \texttt{cnn\_mfcc\_mel} ($83.24\%$) $\to$ \texttt{ssm\_mfcc\_mel} ($87.19\%$, $+3.95$~pp $\mathrm{MAcc}$ at 3,111 params), and \texttt{cnn\_all\_3} ($83.73\%$) $\to$ \texttt{ssm\_all\_3} ($87.34\%$, $+3.61$~pp $\mathrm{MAcc}$, $92.5\%$ $Se$ at 4,262 params). Highlight that both \texttt{ssm\_mfcc} (1,960p) and \texttt{ssm\_mfcc\_mel} (3,111p) outperform the heavier 3-CNN ensemble \texttt{cnn\_all\_3} (3,473p, $83.73\%$) with fewer parameters.}
+\todo{Introduce Table~\ref{tab:15_combos} (currently populated with the deterministic 2-seed, 15-epoch validation run on Held-Out Test of \texttt{75\_10\_15\_split}; refresh values after the 500-epoch, 5-seed full run). Emphasize the central empirical finding: adding the 674-parameter \texttt{SSM\_RAW} branch improves Test $\mathrm{MAcc}$ and Accuracy over the corresponding CNN-only baseline across nearly every pairing---e.g., \texttt{MFCC} ($81.35\%$) $\to$ \texttt{SSM\_MFCC} ($85.22\%$, $+3.87$~pp $\mathrm{MAcc}$ at 1,960 params), \texttt{MFCC\_MEL} ($83.24\%$) $\to$ \texttt{SSM\_MFCC\_MEL} ($87.19\%$, $+3.95$~pp $\mathrm{MAcc}$ at 3,111 params), and \texttt{CNN\_Combination} ($83.73\%$) $\to$ \texttt{Full\_Combination} ($87.34\%$, $+3.61$~pp $\mathrm{MAcc}$, $92.5\%$ $Se$ at 4,262 params). Highlight that both \texttt{SSM\_MFCC} (1,960p) and \texttt{SSM\_MFCC\_MEL} (3,111p) outperform the heavier 3-CNN ensemble \texttt{CNN\_Combination} (3,473p, $83.73\%$) with fewer parameters.}
 
 \begin{table*}[htbp]
 \caption{Held-Out Test Performance, Size, Latency, and Dev-to-Test MAcc Gap Across All 15 Micro Combinations on 75\_10\_15\_split (Preliminary 2-Seed, 15-Epoch Run; Update After 500-Epoch 5-Seed Run)}
@@ -333,21 +333,21 @@ Horizon / Patience    & 15 epochs / 5 & 500 epochs / 25 \\
 \toprule
 \textbf{Combination} & \textbf{Family} & \textbf{Params} & \textbf{ms / rec} & \textbf{Dev MAcc (\%)} & \textbf{Test Acc (\%)} & \textbf{Test Loss} & \textbf{Se (\%)} & \textbf{Sp (\%)} & \textbf{Test MAcc $\pm$ Std (\%)} & \textbf{$\Delta$MAcc (pp)} \\
 \midrule
-\texttt{ssm\_all\_3}        & SSM + 3 CNN & 4,262 & 2.067 & \textbf{89.87} & 84.29 & 0.3047 & \textbf{92.50} & 82.17 & \textbf{87.34 $\pm$ 0.75} & $-2.53$ \\
-\texttt{ssm\_mfcc\_mel}     & SSM + 2 CNN & 3,111 & 1.778 & 89.20 & 85.84 & 0.3019 & 89.50 & 84.88 & 87.19 $\pm$ 0.95 & $-2.01$ \\
-\texttt{cnn\_mfcc\_log\_mel} & 2D-CNN only & 2,322 & 1.123 & 88.14 & 85.01 & 0.3052 & 89.00 & 83.98 & 86.49 $\pm$ 1.02 & $\mathbf{-1.65}$ \\
-\texttt{ssm\_mfcc\_log\_mel} & SSM + 2 CNN & 3,111 & 1.978 & 88.62 & \textbf{87.57} & 0.2651 & 83.00 & 88.76 & 85.88 $\pm$ 0.76 & $-2.74$ \\
-\texttt{ssm\_mfcc}          & SSM + 1 CNN & 1,960 & 1.601 & 88.25 & 85.94 & 0.2927 & 84.00 & 86.44 & 85.22 $\pm$ 0.63 & $-3.03$ \\
-\texttt{cnn\_mel}           & 2D-CNN only & 1,012 & \textbf{0.496} & 86.79 & 82.24 & 0.3782 & 87.00 & 81.01 & 84.00 $\pm$ 0.34 & $-2.79$ \\
-\texttt{ssm\_log\_mel}      & SSM + 1 CNN & 1,960 & 1.425 & 89.31 & 87.16 & \textbf{0.2596} & 78.00 & \textbf{89.53} & 83.77 $\pm$ 1.66 & $-5.54$ \\
-\texttt{cnn\_all\_3}        & 2D-CNN only & 3,473 & 0.866 & 88.03 & 81.21 & 0.3352 & 88.00 & 79.46 & 83.73 $\pm$ 0.92 & $-4.30$ \\
-\texttt{ssm\_mel}           & SSM + 1 CNN & 1,960 & 1.176 & 88.72 & 85.22 & 0.3149 & 80.50 & 86.44 & 83.47 $\pm$ 2.51 & $-5.25$ \\
-\texttt{cnn\_mfcc\_mel}     & 2D-CNN only & 2,322 & 1.105 & 87.27 & 78.95 & 0.3653 & 90.50 & 75.97 & 83.24 $\pm$ 1.05 & $-4.03$ \\
-\texttt{cnn\_log\_mel}      & 2D-CNN only & 1,012 & 0.550 & 87.56 & 82.44 & 0.3357 & 82.50 & 82.43 & 82.47 $\pm$ 1.10 & $-5.09$ \\
-\texttt{cnn\_log\_mel\_mel} & 2D-CNN only & 2,322 & 1.173 & 88.15 & 82.55 & 0.3234 & 80.50 & 83.08 & 81.79 $\pm$ 1.96 & $-6.36$ \\
-\texttt{cnn\_mfcc}          & 2D-CNN only & 1,012 & 0.557 & 86.88 & 80.09 & 0.3588 & 83.50 & 79.20 & 81.35 $\pm$ 0.62 & $-5.53$ \\
-\texttt{ssm\_log\_mel\_mel} & SSM + 2 CNN & 3,111 & 1.680 & 87.95 & 83.37 & 0.3276 & 77.50 & 84.89 & 81.19 $\pm$ 0.58 & $-6.76$ \\
-\texttt{ssm\_raw} (standalone) & SSM-only & \textbf{674} & 0.734 & 84.97 & 80.70 & 0.3788 & 80.50 & 80.75 & 80.62 $\pm$ 1.58 & $-4.35$ \\
+\texttt{Full\_Combination}        & SSM + 3 CNN & 4,262 & 2.067 & \textbf{89.87} & 84.29 & 0.3047 & \textbf{92.50} & 82.17 & \textbf{87.34 $\pm$ 0.75} & $-2.53$ \\
+\texttt{SSM\_MFCC\_MEL}     & SSM + 2 CNN & 3,111 & 1.778 & 89.20 & 85.84 & 0.3019 & 89.50 & 84.88 & 87.19 $\pm$ 0.95 & $-2.01$ \\
+\texttt{MFCC\_LOG-MEL} & 2D-CNN only & 2,322 & 1.123 & 88.14 & 85.01 & 0.3052 & 89.00 & 83.98 & 86.49 $\pm$ 1.02 & $\mathbf{-1.65}$ \\
+\texttt{SSM\_MFCC\_LOG-MEL} & SSM + 2 CNN & 3,111 & 1.978 & 88.62 & \textbf{87.57} & 0.2651 & 83.00 & 88.76 & 85.88 $\pm$ 0.76 & $-2.74$ \\
+\texttt{SSM\_MFCC}          & SSM + 1 CNN & 1,960 & 1.601 & 88.25 & 85.94 & 0.2927 & 84.00 & 86.44 & 85.22 $\pm$ 0.63 & $-3.03$ \\
+\texttt{MEL}           & 2D-CNN only & 1,012 & \textbf{0.496} & 86.79 & 82.24 & 0.3782 & 87.00 & 81.01 & 84.00 $\pm$ 0.34 & $-2.79$ \\
+\texttt{SSM\_LOG-MEL}      & SSM + 1 CNN & 1,960 & 1.425 & 89.31 & 87.16 & \textbf{0.2596} & 78.00 & \textbf{89.53} & 83.77 $\pm$ 1.66 & $-5.54$ \\
+\texttt{CNN\_Combination}        & 2D-CNN only & 3,473 & 0.866 & 88.03 & 81.21 & 0.3352 & 88.00 & 79.46 & 83.73 $\pm$ 0.92 & $-4.30$ \\
+\texttt{SSM\_MEL}           & SSM + 1 CNN & 1,960 & 1.176 & 88.72 & 85.22 & 0.3149 & 80.50 & 86.44 & 83.47 $\pm$ 2.51 & $-5.25$ \\
+\texttt{MFCC\_MEL}     & 2D-CNN only & 2,322 & 1.105 & 87.27 & 78.95 & 0.3653 & 90.50 & 75.97 & 83.24 $\pm$ 1.05 & $-4.03$ \\
+\texttt{LOG-MEL}      & 2D-CNN only & 1,012 & 0.550 & 87.56 & 82.44 & 0.3357 & 82.50 & 82.43 & 82.47 $\pm$ 1.10 & $-5.09$ \\
+\texttt{LOG-MEL\_MEL} & 2D-CNN only & 2,322 & 1.173 & 88.15 & 82.55 & 0.3234 & 80.50 & 83.08 & 81.79 $\pm$ 1.96 & $-6.36$ \\
+\texttt{MFCC}          & 2D-CNN only & 1,012 & 0.557 & 86.88 & 80.09 & 0.3588 & 83.50 & 79.20 & 81.35 $\pm$ 0.62 & $-5.53$ \\
+\texttt{SSM\_LOG-MEL\_MEL} & SSM + 2 CNN & 3,111 & 1.680 & 87.95 & 83.37 & 0.3276 & 77.50 & 84.89 & 81.19 $\pm$ 0.58 & $-6.76$ \\
+\texttt{SSM\_RAW} (standalone) & SSM-only & \textbf{674} & 0.734 & 84.97 & 80.70 & 0.3788 & 80.50 & 80.75 & 80.62 $\pm$ 1.58 & $-4.35$ \\
 \bottomrule
 \end{tabular}%
 }
@@ -360,7 +360,7 @@ Horizon / Patience    & 15 epochs / 5 & 500 epochs / 25 \\
 \label{fig:combos_metrics}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:combos_metrics}: show how class-weighted CE + $\mathrm{MAcc}$ monitoring lifts Abnormal Sensitivity into the $80\%$--$92.5\%$ range across all models (eliminating the $60.9\%$ sensitivity collapse of earlier unweighted runs), and point out that 4 of the Top-5 combinations (\texttt{ssm\_all\_3}, \texttt{ssm\_mfcc\_mel}, \texttt{ssm\_mfcc\_log\_mel}, and \texttt{ssm\_mfcc}) incorporate the 674-parameter SSM branch.}
+\todo{Discuss Fig.~\ref{fig:combos_metrics}: show how class-weighted CE + $\mathrm{MAcc}$ monitoring lifts Abnormal Sensitivity into the $80\%$--$92.5\%$ range across all models (eliminating the $60.9\%$ sensitivity collapse of earlier unweighted runs), and point out that 4 of the Top-5 combinations (\texttt{Full\_Combination}, \texttt{SSM\_MFCC\_MEL}, \texttt{SSM\_MFCC\_LOG-MEL}, and \texttt{SSM\_MFCC}) incorporate the 674-parameter SSM branch.}
 
 \begin{figure}[htbp]
 \centering
@@ -369,7 +369,7 @@ Horizon / Patience    & 15 epochs / 5 & 500 epochs / 25 \\
 \label{fig:efficiency_frontier}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:efficiency_frontier}: trace the Pareto frontier from \texttt{ssm\_raw} (674p, $80.62\%$) and \texttt{cnn\_mel} (1,012p, $84.00\%$) through \texttt{ssm\_mfcc} (1,960p, $85.22\%$), \texttt{cnn\_mfcc\_log\_mel} (2,322p, $86.49\%$), \texttt{ssm\_mfcc\_mel} (3,111p, $87.19\%$), and \texttt{ssm\_all\_3} (4,262p, $87.34\%$), contrasting how \texttt{cnn\_all\_3} (3,473p, $83.73\%$) falls well below the SSM+CNN frontier despite using more parameters than \texttt{ssm\_mfcc} and \texttt{ssm\_mfcc\_mel}.}
+\todo{Discuss Fig.~\ref{fig:efficiency_frontier}: trace the Pareto frontier from \texttt{SSM\_RAW} (674p, $80.62\%$) and \texttt{MEL} (1,012p, $84.00\%$) through \texttt{SSM\_MFCC} (1,960p, $85.22\%$), \texttt{MFCC\_LOG-MEL} (2,322p, $86.49\%$), \texttt{SSM\_MFCC\_MEL} (3,111p, $87.19\%$), and \texttt{Full\_Combination} (4,262p, $87.34\%$), contrasting how \texttt{CNN\_Combination} (3,473p, $83.73\%$) falls well below the SSM+CNN frontier despite using more parameters than \texttt{SSM\_MFCC} and \texttt{SSM\_MFCC\_MEL}.}
 
 \begin{figure}[htbp]
 \centering
@@ -378,7 +378,7 @@ Horizon / Patience    & 15 epochs / 5 & 500 epochs / 25 \\
 \label{fig:top3_multiseed}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:top3_multiseed}: compare the Top-3 architectures (\texttt{ssm\_all\_3} at $87.34 \pm 0.75\%$ $\mathrm{MAcc}$ and $92.50\%$ $Se$, \texttt{ssm\_mfcc\_mel} at $87.19 \pm 0.95\%$ $\mathrm{MAcc}$ with $27\%$ fewer parameters and higher Specificity $84.88\%$, and \texttt{cnn\_mfcc\_log\_mel} at $86.49 \pm 1.02\%$ $\mathrm{MAcc}$), emphasizing their tight seed-to-seed variance ($\le 1.02\%$ std).}
+\todo{Discuss Fig.~\ref{fig:top3_multiseed}: compare the Top-3 architectures (\texttt{Full\_Combination} at $87.34 \pm 0.75\%$ $\mathrm{MAcc}$ and $92.50\%$ $Se$, \texttt{SSM\_MFCC\_MEL} at $87.19 \pm 0.95\%$ $\mathrm{MAcc}$ with $27\%$ fewer parameters and higher Specificity $84.88\%$, and \texttt{MFCC\_LOG-MEL} at $86.49 \pm 1.02\%$ $\mathrm{MAcc}$), emphasizing their tight seed-to-seed variance ($\le 1.02\%$ std).}
 
 \begin{figure}[htbp]
 \centering
@@ -396,13 +396,13 @@ Horizon / Patience    & 15 epochs / 5 & 500 epochs / 25 \\
 \label{fig:subset_heatmap}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:subset_heatmap}: confirm that per-subset class stratification eliminates single-class \texttt{N/A} artifacts on \texttt{training-c}, and highlight how SSM-equipped hybrids dramatically outperform CNN-only baselines on difficult domain-shifted subsets---most notably on \texttt{training-d}, where \texttt{ssm\_raw}, \texttt{ssm\_mfcc}, and \texttt{ssm\_mfcc\_mel} reach $62.5\%$ Test $\mathrm{MAcc}$ while \texttt{cnn\_mfcc\_log\_mel} drops to $25.0\%$ and \texttt{cnn\_all\_3} to $37.5\%$.}
+\todo{Discuss Fig.~\ref{fig:subset_heatmap}: confirm that per-subset class stratification eliminates single-class \texttt{N/A} artifacts on \texttt{training-c}, and highlight how SSM-equipped hybrids dramatically outperform CNN-only baselines on difficult domain-shifted subsets---most notably on \texttt{training-d}, where \texttt{SSM\_RAW}, \texttt{SSM\_MFCC}, and \texttt{SSM\_MFCC\_MEL} reach $62.5\%$ Test $\mathrm{MAcc}$ while \texttt{MFCC\_LOG-MEL} drops to $25.0\%$ and \texttt{CNN\_Combination} to $37.5\%$.}
 
 \subsection{Modality Profit and Domain-Adaptive Router Interpretability}
-\todo{Introduce Table~\ref{tab:modality_profit}, reporting multi-seed averaged Leave-One-Modality-Out (LOMO) marginal profit on Held-Out Test inside \texttt{ssm\_all\_3} (4,262 params): every single branch contributes strictly positive Test $\mathrm{MAcc}$ profit ($+4.40$ to $+5.91$~pp), and the 674-parameter \texttt{ssm\_raw} branch delivers the largest overall Test Accuracy gain ($+2.87$~pp) despite representing only $15.8\%$ of total parameters.}
+\todo{Introduce Table~\ref{tab:modality_profit}, reporting multi-seed averaged Leave-One-Modality-Out (LOMO) marginal profit on Held-Out Test inside \texttt{Full\_Combination} (4,262 params): every single branch contributes strictly positive Test $\mathrm{MAcc}$ profit ($+4.40$ to $+5.91$~pp), and the 674-parameter \texttt{SSM\_RAW} branch delivers the largest overall Test Accuracy gain ($+2.87$~pp) despite representing only $15.8\%$ of total parameters.}
 
 \begin{table*}[htbp]
-\caption{Multi-Seed Mean Held-Out Test Modality Profit Breakdown (Solo Branch vs. Leave-One-Modality-Out vs. Full Hybrid ssm\_all\_3 on 75\_10\_15\_split)}
+\caption{Multi-Seed Mean Held-Out Test Modality Profit Breakdown (Solo Branch vs. Leave-One-Modality-Out vs. Full Hybrid Full\_Combination on 75\_10\_15\_split)}
 \label{tab:modality_profit}
 \centering
 \setlength{\tabcolsep}{5pt}
@@ -411,10 +411,10 @@ Horizon / Patience    & 15 epochs / 5 & 500 epochs / 25 \\
 \toprule
 \textbf{Modality Branch} & \textbf{Params} & \textbf{Solo Acc (\%)} & \textbf{Solo MAcc (\%)} & \textbf{Without Mod. Acc (\%)} & \textbf{Full Hybrid Acc (\%)} & \textbf{$\Delta$Acc (pp)} & \textbf{$\Delta$MAcc (pp)} \\
 \midrule
-\texttt{ssm\_raw}      & \textbf{674} & 77.82 & 74.92 & 81.42 & 84.29 & \textbf{+2.87} & +4.40 \\
-\texttt{cnn\_mfcc}     & 1,012 & \textbf{83.26} & 79.83 & 83.57 & 84.29 & +0.72 & +4.72 \\
-\texttt{cnn\_log\_mel} & 1,012 & 82.85 & \textbf{81.80} & 82.85 & 84.29 & +1.44 & \textbf{+5.91} \\
-\texttt{cnn\_mel}      & 1,012 & 72.79 & 80.10 & 85.93 & 84.29 & $-1.64$ & +5.27 \\
+\texttt{SSM\_RAW}      & \textbf{674} & 77.82 & 74.92 & 81.42 & 84.29 & \textbf{+2.87} & +4.40 \\
+\texttt{MFCC}     & 1,012 & \textbf{83.26} & 79.83 & 83.57 & 84.29 & +0.72 & +4.72 \\
+\texttt{LOG-MEL} & 1,012 & 82.85 & \textbf{81.80} & 82.85 & 84.29 & +1.44 & \textbf{+5.91} \\
+\texttt{MEL}      & 1,012 & 72.79 & 80.10 & 85.93 & 84.29 & $-1.64$ & +5.27 \\
 \bottomrule
 \end{tabular}%
 }
@@ -423,44 +423,44 @@ Horizon / Patience    & 15 epochs / 5 & 500 epochs / 25 \\
 \begin{figure}[htbp]
 \centering
 \includeplot{fig_04_solo_vs_lomo_vs_hybrid.png}
-\caption{Multi-seed mean Held-Out Test accuracy of each internal modality evaluated alone versus Leave-One-Modality-Out (LOMO) versus the full gated hybrid (\texttt{ssm\_all\_3}).}
+\caption{Multi-seed mean Held-Out Test accuracy of each internal modality evaluated alone versus Leave-One-Modality-Out (LOMO) versus the full gated hybrid (\texttt{Full\_Combination}).}
 \label{fig:solo_lomo}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:solo_lomo}: explain how gated fusion outperforms every constituent branch evaluated in isolation ($84.29\%$ full hybrid vs. $72.79\%$--$83.26\%$ solo) and how dropping \texttt{ssm\_raw} causes the steepest drop in overall Test Accuracy ($84.29\% \to 81.42\%$).}
+\todo{Discuss Fig.~\ref{fig:solo_lomo}: explain how gated fusion outperforms every constituent branch evaluated in isolation ($84.29\%$ full hybrid vs. $72.79\%$--$83.26\%$ solo) and how dropping \texttt{SSM\_RAW} causes the steepest drop in overall Test Accuracy ($84.29\% \to 81.42\%$).}
 
 \begin{figure}[htbp]
 \centering
 \includeplot{fig_05_modality_marginal_profit.png}
-\caption{Multi-seed mean marginal profit ($\Delta\text{Acc}$ and $\Delta\text{MAcc}$ in percentage points) of each modality on Held-Out Test (\texttt{ssm\_all\_3}).}
+\caption{Multi-seed mean marginal profit ($\Delta\text{Acc}$ and $\Delta\text{MAcc}$ in percentage points) of each modality on Held-Out Test (\texttt{Full\_Combination}).}
 \label{fig:marginal_profit}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:marginal_profit}: contrast the complementary roles of the four branches---\texttt{ssm\_raw} drives both balanced $\mathrm{MAcc}$ ($+4.40$~pp) and overall Accuracy ($+2.87$~pp) with just 674 parameters, \texttt{cnn\_log\_mel} and \texttt{cnn\_mfcc} contribute $+5.91$~pp and $+4.72$~pp $\mathrm{MAcc}$, and \texttt{cnn\_mel} acts as a high-sensitivity abnormality booster ($+5.27$~pp $\mathrm{MAcc}$ at a slight $-1.64$~pp specificity/accuracy trade-off).}
+\todo{Discuss Fig.~\ref{fig:marginal_profit}: contrast the complementary roles of the four branches---\texttt{SSM\_RAW} drives both balanced $\mathrm{MAcc}$ ($+4.40$~pp) and overall Accuracy ($+2.87$~pp) with just 674 parameters, \texttt{LOG-MEL} and \texttt{MFCC} contribute $+5.91$~pp and $+4.72$~pp $\mathrm{MAcc}$, and \texttt{MEL} acts as a high-sensitivity abnormality booster ($+5.27$~pp $\mathrm{MAcc}$ at a slight $-1.64$~pp specificity/accuracy trade-off).}
 
 \begin{figure}[htbp]
 \centering
 \includeplot{fig_06_router_weights_per_subset.png}
-\caption{Multi-seed mean learned gated router trust distribution across Held-Out Test clinical subsets \texttt{training-a} through \texttt{training-f} and \texttt{ALL} (\texttt{ssm\_all\_3}).}
+\caption{Multi-seed mean learned gated router trust distribution across Held-Out Test clinical subsets \texttt{training-a} through \texttt{training-f} and \texttt{ALL} (\texttt{Full\_Combination}).}
 \label{fig:router_weights}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:router_weights}: show that without receiving any hospital/subset metadata, the 6-unit gated router spontaneously adapts its trust weights across recording domains---assigning the largest share to \texttt{ssm\_raw} on noisy/gain-shifted \texttt{training-b} ($0.455$) and \texttt{training-d} ($0.418$), while favoring \texttt{cnn\_mfcc} on clean \texttt{training-e} ($0.453$) and \texttt{training-a} ($0.411$).}
+\todo{Discuss Fig.~\ref{fig:router_weights}: show that without receiving any hospital/subset metadata, the 6-unit gated router spontaneously adapts its trust weights across recording domains---assigning the largest share to \texttt{SSM\_RAW} on noisy/gain-shifted \texttt{training-b} ($0.455$) and \texttt{training-d} ($0.418$), while favoring \texttt{MFCC} on clean \texttt{training-e} ($0.453$) and \texttt{training-a} ($0.411$).}
 
 \begin{figure}[htbp]
 \centering
 \includeplot{fig_07_modality_per_subset_acc.png}
-\caption{Per-subset multi-seed mean Held-Out Test accuracy of each internal modality evaluated alone versus the full gated hybrid (\texttt{ssm\_all\_3}).}
+\caption{Per-subset multi-seed mean Held-Out Test accuracy of each internal modality evaluated alone versus the full gated hybrid (\texttt{Full\_Combination}).}
 \label{fig:modality_subset}
 \end{figure}
 
-\todo{Discuss Fig.~\ref{fig:modality_subset}: highlight the direct alignment between per-subset branch strength and router trust in Fig.~\ref{fig:router_weights}---on \texttt{training-b} and \texttt{training-d}, \texttt{only\_ssm\_raw} ($60.14\%$ and $68.75\%$) beats every 2D-CNN branch ($30.4\%$--$46.6\%$ on \texttt{b}; $37.5\%$--$50.0\%$ on \texttt{d}), explaining why the router prioritizes \texttt{ssm\_raw} on those hospitals while leveraging \texttt{cnn\_mfcc} and \texttt{cnn\_log\_mel} on \texttt{training-a}, \texttt{e}, and \texttt{f}.}
+\todo{Discuss Fig.~\ref{fig:modality_subset}: highlight the direct alignment between per-subset branch strength and router trust in Fig.~\ref{fig:router_weights}---on \texttt{training-b} and \texttt{training-d}, \texttt{ONLY\_SSM\_RAW} ($60.14\%$ and $68.75\%$) beats every 2D-CNN branch ($30.4\%$--$46.6\%$ on \texttt{b}; $37.5\%$--$50.0\%$ on \texttt{d}), explaining why the router prioritizes \texttt{SSM\_RAW} on those hospitals while leveraging \texttt{MFCC} and \texttt{LOG-MEL} on \texttt{training-a}, \texttt{e}, and \texttt{f}.}
 
 \subsection{Sensitivity to Dataset Split Protocols}
-\todo{Explain why Section~3 of \texttt{projet.ipynb} benchmarks the standalone 674-parameter \texttt{ssm\_raw} baseline across eight class-stratified recording-disjoint split protocols (Table~\ref{tab:multi_split}): verifying baseline stability across 2-way (80/20, 70/30) and 3-way (70/15/15, 75/10/15, 80/10/10, 85/5/10, 90/5/5, 60/20/20) partitions while justifying \texttt{75\_10\_15\_split} ($N_{\text{te}}=487$) as a balanced trade-off between training volume ($2,429$ clips) and low-variance held-out testing.}
+\todo{Explain why Section~3 of \texttt{projet.ipynb} benchmarks the standalone 674-parameter \texttt{SSM\_RAW} baseline across eight class-stratified recording-disjoint split protocols (Table~\ref{tab:multi_split}): verifying baseline stability across 2-way (80/20, 70/30) and 3-way (70/15/15, 75/10/15, 80/10/10, 85/5/10, 90/5/5, 60/20/20) partitions while justifying \texttt{75\_10\_15\_split} ($N_{\text{te}}=487$) as a balanced trade-off between training volume ($2,429$ clips) and low-variance held-out testing.}
 
 \begin{table*}[htbp]
-\caption{Train, Dev, and Held-Out Test Performance of Standalone Micro ssm\_raw (674 Params) Across Eight Class-Stratified Split Protocols (Preliminary 15-Epoch Run; Update After 500-Epoch Run)}
+\caption{Train, Dev, and Held-Out Test Performance of Standalone Micro SSM\_RAW (674 Params) Across Eight Class-Stratified Split Protocols (Preliminary 15-Epoch Run; Update After 500-Epoch Run)}
 \label{tab:multi_split}
 \centering
 \setlength{\tabcolsep}{4.2pt}
@@ -485,14 +485,14 @@ Horizon / Patience    & 15 epochs / 5 & 500 epochs / 25 \\
 \begin{figure}[htbp]
 \centering
 \includeplot{fig_08_splits_comparison.png}
-\caption{Train, Dev, and Held-Out Test Accuracy and $\mathrm{MAcc}$ of standalone Micro \texttt{ssm\_raw} (674 params) across eight class-stratified dataset split protocols.}
+\caption{Train, Dev, and Held-Out Test Accuracy and $\mathrm{MAcc}$ of standalone Micro \texttt{SSM\_RAW} (674 params) across eight class-stratified dataset split protocols.}
 \label{fig:splits_comparison}
 \end{figure}
 
 \todo{Discuss Fig.~\ref{fig:splits_comparison}: note the complete absence of training memorization ($80\%$--$89\%$ Train Acc vs. $99.9\%$ in oversized models), explain why tiny 5\% Dev/Test partitions (\texttt{85/5/10}, \texttt{90/5/5}) exhibit higher selection variance due to having only 162 recordings, and justify selecting \texttt{75\_10\_15\_split} ($N_{\text{tr}}=2,429$, $N_{\text{dev}}=324$, $N_{\text{te}}=487$) for our 15-combination multi-seed study.}
 
 \subsection{Comparison with PhysioNet/CinC 2016 and Recent Literature}
-\todo{Position our Micro gated hybrids in Table~\ref{tab:sota_comparison} against official 2016 Challenge entries \cite{clifford2016} and recent deep learning literature \cite{deperlioglu2020, review_pcg, si2021}. Highlight that even in our preliminary 15-epoch run, \texttt{ssm\_mfcc\_mel} (3,111 params, $87.19\%$ Test $\mathrm{MAcc}$) and \texttt{ssm\_all\_3} (4,262 params, $87.34\%$ Test $\mathrm{MAcc}$, $92.50\%$ $Se$) already surpass the 2016 Challenge 1st-place score of Potes et al. ($86.0\%$ $\mathrm{MAcc}$) under strict recording-disjoint held-out testing with $15\times$--$20\times$ fewer parameters than our team's 67k-parameter Transformer/1D-CNN track.}
+\todo{Position our Micro gated hybrids in Table~\ref{tab:sota_comparison} against official 2016 Challenge entries \cite{clifford2016} and recent deep learning literature \cite{deperlioglu2020, review_pcg, si2021}. Highlight that even in our preliminary 15-epoch run, \texttt{SSM\_MFCC\_MEL} (3,111 params, $87.19\%$ Test $\mathrm{MAcc}$) and \texttt{Full\_Combination} (4,262 params, $87.34\%$ Test $\mathrm{MAcc}$, $92.50\%$ $Se$) already surpass the 2016 Challenge 1st-place score of Potes et al. ($86.0\%$ $\mathrm{MAcc}$) under strict recording-disjoint held-out testing with $15\times$--$20\times$ fewer parameters than our team's 67k-parameter Transformer/1D-CNN track.}
 
 \begin{table*}[htbp]
 \caption{Comparison Against PhysioNet/CinC 2016 Challenge Benchmarks and Recent Literature}
@@ -514,10 +514,10 @@ Team Branch 1: Light 2D-CNN                     & 2026 & 1,282  & 88.00 & 86.50 
 Team Branch 2: Linformer                        & 2026 & 67,490 & 92.00 & 89.40 & 90.70 / --    & Recording-disjoint Val \\
 Team Branch 2: 1D-CNN Baseline                  & 2026 & 66,865 & 91.00 & \textbf{92.20} & \textbf{91.60} / -- & Recording-disjoint Val \\
 \midrule
-\textbf{Ours: \texttt{ssm\_raw} (Micro SSM-only)}$^{\mathrm{b}}$   & \textbf{2026} & \textbf{674}   & 80.50 & 80.75 & 80.62 / 80.70 & \textbf{Held-Out Test (75/10/15, multi-seed)} \\
-\textbf{Ours: \texttt{ssm\_mfcc} (SSM + 1 CNN)}$^{\mathrm{b}}$     & \textbf{2026} & \textbf{1,960} & 84.00 & 86.44 & 85.22 / 85.94 & \textbf{Held-Out Test (75/10/15, multi-seed)} \\
-\textbf{Ours: \texttt{ssm\_mfcc\_mel} (SSM + 2 CNN)}$^{\mathrm{b}}$ & \textbf{2026} & \textbf{3,111} & 89.50 & 84.88 & 87.19 / \textbf{85.84} & \textbf{Held-Out Test (75/10/15, multi-seed)} \\
-\textbf{Ours: \texttt{ssm\_all\_3} (SSM + 3 CNN)}$^{\mathrm{b}}$    & \textbf{2026} & \textbf{4,262} & \textbf{92.50} & 82.17 & \textbf{87.34} / 84.29 & \textbf{Held-Out Test (75/10/15, multi-seed)} \\
+\textbf{Ours: \texttt{SSM\_RAW} (Micro SSM-only)}$^{\mathrm{b}}$   & \textbf{2026} & \textbf{674}   & 80.50 & 80.75 & 80.62 / 80.70 & \textbf{Held-Out Test (75/10/15, multi-seed)} \\
+\textbf{Ours: \texttt{SSM\_MFCC} (SSM + 1 CNN)}$^{\mathrm{b}}$     & \textbf{2026} & \textbf{1,960} & 84.00 & 86.44 & 85.22 / 85.94 & \textbf{Held-Out Test (75/10/15, multi-seed)} \\
+\textbf{Ours: \texttt{SSM\_MFCC\_MEL} (SSM + 2 CNN)}$^{\mathrm{b}}$ & \textbf{2026} & \textbf{3,111} & 89.50 & 84.88 & 87.19 / \textbf{85.84} & \textbf{Held-Out Test (75/10/15, multi-seed)} \\
+\textbf{Ours: \texttt{Full\_Combination} (SSM + 3 CNN)}$^{\mathrm{b}}$    & \textbf{2026} & \textbf{4,262} & \textbf{92.50} & 82.17 & \textbf{87.34} / 84.29 & \textbf{Held-Out Test (75/10/15, multi-seed)} \\
 \bottomrule
 \multicolumn{7}{l}{$^{\mathrm{a}}$Studies reporting $>99\%$ typically split overlapping cardiac cycles from the same recording across train and test.} \\
 \multicolumn{7}{l}{$^{\mathrm{b}}$Preliminary 2-seed, 15-epoch run; update with final 5-seed, 500-epoch (\texttt{patience=25}) Held-Out Test numbers.}
@@ -532,7 +532,7 @@ Team Branch 2: 1D-CNN Baseline                  & 2026 & 66,865 & 91.00 & \textb
 % SECTION VII: CONCLUSION
 % ==============================================================================
 \section{Conclusion}
-\todo{Synthesize our findings: while standalone unimodal Micro models (\texttt{ssm\_raw} at 674 params, 2D-CNNs at 1,012 params) and naive subset ensembles struggle under cross-hospital domain shift, coupling a 674-parameter physiological band-envelope diagonal SSM with compact 2D spectral CNNs through an input-conditioned gated router consistently elevates Held-Out Test $\mathrm{MAcc}$, outperforming larger CNN-only ensembles (\texttt{cnn\_all\_3}) at a fraction of the parameter budget and sub-2~ms inference latency.}
+\todo{Synthesize our findings: while standalone unimodal Micro models (\texttt{SSM\_RAW} at 674 params, 2D-CNNs at 1,012 params) and naive subset ensembles struggle under cross-hospital domain shift, coupling a 674-parameter physiological band-envelope diagonal SSM with compact 2D spectral CNNs through an input-conditioned gated router consistently elevates Held-Out Test $\mathrm{MAcc}$, outperforming larger CNN-only ensembles (\texttt{CNN\_Combination}) at a fraction of the parameter budget and sub-2~ms inference latency.}
 
 % ==============================================================================
 % APPENDICES (ANNEXES: PSEUDOCODE & SUPPLEMENTARY DETAILS)
@@ -550,7 +550,7 @@ Team Branch 2: 1D-CNN Baseline                  & 2026 & 66,865 & 91.00 & \textb
 \ENSURE Output class logits $\mathbf{z} \in \mathbb{R}^{B \times 2}$ and branch gate weights $\mathbf{g} \in \Delta^{K-1}$.
 \STATE Infer valid unpadded sample lengths $L_{\text{valid}} \leftarrow \text{InferRawLengths}(\mathbf{x})$.
 \FOR{each branch $b_k \in \mathcal{B}$}
-    \IF{$b_k = \texttt{ssm\_raw}$}
+    \IF{$b_k = \texttt{SSM\_RAW}$}
         \STATE $(\mathbf{E}_k, \mathbf{M}_k) \leftarrow \text{PhysiologicalBandEnvelope1D}(\mathbf{x}, L_{\text{valid}})$ \COMMENT{8 log-bands (20--800~Hz) + 4 time-env @ 62.5~Hz, 0 params}
         \STATE $\mathbf{h}_k \leftarrow \text{GELU}(\text{LN}(\text{Conv1d}_{12\to 8}(\mathbf{E}_k))) \odot \mathbf{M}_k$
         \STATE $\mathbf{h}_k \leftarrow (\mathbf{h}_k + \text{Dropout}(\text{Linear}(\text{GELU}(\text{FFTConv}(\text{LN}(\mathbf{h}_k), K_{\text{SSM}}))))) \odot \mathbf{M}_k$

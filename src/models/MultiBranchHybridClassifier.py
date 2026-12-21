@@ -6,28 +6,28 @@ from .SimpleSSMClassifier import SimpleSSMClassifier
 
 
 # All 15 modality combinations:
-#   - 1 SSM-only baseline: raw-waveform Micro SSM (830 params, pure 1-branch)
-#   - 7 hybrid combinations: Micro SSM + all non-empty subsets of {MFCC, Log-Mel, Mel}
-#   - 7 CNN-only combinations (without SSM): all non-empty subsets of {MFCC, Log-Mel, Mel}
+#   - 1 SSM-only baseline: 1D physiological band-envelope Micro SSM (674 params, pure 1-branch)
+#   - 7 hybrid combinations: Micro SSM + all non-empty subsets of {MFCC, LOG-MEL, MEL}
+#   - 7 2D-CNN-only combinations (without SSM): all non-empty subsets of {MFCC, LOG-MEL, MEL}
 COMBO_BRANCHES: dict[str, list[str]] = {
     # --- SSM-only baseline (1 combination) ---
-    "ssm_raw": ["ssm_raw"],
+    "SSM_RAW": ["ssm_raw"],
     # --- With Micro SSM (7 combinations) ---
-    "ssm_mfcc": ["ssm_raw", "cnn_mfcc"],
-    "ssm_log_mel": ["ssm_raw", "cnn_log_mel"],
-    "ssm_mel": ["ssm_raw", "cnn_mel"],
-    "ssm_mfcc_log_mel": ["ssm_raw", "cnn_mfcc", "cnn_log_mel"],
-    "ssm_mfcc_mel": ["ssm_raw", "cnn_mfcc", "cnn_mel"],
-    "ssm_log_mel_mel": ["ssm_raw", "cnn_log_mel", "cnn_mel"],
-    "ssm_all_3": ["ssm_raw", "cnn_mfcc", "cnn_log_mel", "cnn_mel"],
-    # --- CNN-only without SSM (7 combinations) ---
-    "cnn_mfcc": ["cnn_mfcc"],
-    "cnn_log_mel": ["cnn_log_mel"],
-    "cnn_mel": ["cnn_mel"],
-    "cnn_mfcc_log_mel": ["cnn_mfcc", "cnn_log_mel"],
-    "cnn_mfcc_mel": ["cnn_mfcc", "cnn_mel"],
-    "cnn_log_mel_mel": ["cnn_log_mel", "cnn_mel"],
-    "cnn_all_3": ["cnn_mfcc", "cnn_log_mel", "cnn_mel"],
+    "SSM_MFCC": ["ssm_raw", "cnn_mfcc"],
+    "SSM_LOG-MEL": ["ssm_raw", "cnn_log_mel"],
+    "SSM_MEL": ["ssm_raw", "cnn_mel"],
+    "SSM_MFCC_LOG-MEL": ["ssm_raw", "cnn_mfcc", "cnn_log_mel"],
+    "SSM_MFCC_MEL": ["ssm_raw", "cnn_mfcc", "cnn_mel"],
+    "SSM_LOG-MEL_MEL": ["ssm_raw", "cnn_log_mel", "cnn_mel"],
+    "Full_Combination": ["ssm_raw", "cnn_mfcc", "cnn_log_mel", "cnn_mel"],
+    # --- 2D-CNN-only without SSM (7 combinations) ---
+    "MFCC": ["cnn_mfcc"],
+    "LOG-MEL": ["cnn_log_mel"],
+    "MEL": ["cnn_mel"],
+    "MFCC_LOG-MEL": ["cnn_mfcc", "cnn_log_mel"],
+    "MFCC_MEL": ["cnn_mfcc", "cnn_mel"],
+    "LOG-MEL_MEL": ["cnn_log_mel", "cnn_mel"],
+    "CNN_Combination": ["cnn_mfcc", "cnn_log_mel", "cnn_mel"],
 }
 
 

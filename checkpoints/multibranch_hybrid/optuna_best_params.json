@@ -1,12 +1,12 @@
 {
   "arch_tier": "micro",
   "split_name": "75_10_15_split",
-  "best_value_dev_macc": 0.8987,
-  "best_value_test_macc": 0.8734000000000001,
+  "best_value_dev_macc": 0.9020999999999999,
+  "best_value_test_macc": 0.8826999999999999,
   "class_weight_power": 0.75,
   "label_smoothing": 0.03,
   "best_params": {
-    "combo": "ssm_all_3",
+    "combo": "SSM_MFCC",
     "lr": 0.001,
     "weight_decay": 0.001,
     "dropout": 0.1,
@@ -15,14 +15,14 @@
     "batch_size": 8
   },
   "per_combo": {
-    "ssm_raw": {
-      "best_dev_macc": 0.8497,
-      "best_dev_acc": 0.8334,
-      "best_dev_loss": 0.3558,
-      "best_epoch": 12,
+    "SSM": {
+      "best_dev_macc": 0.8805,
+      "best_dev_acc": 0.8642,
+      "best_dev_loss": 0.3194,
+      "best_epoch": 14,
       "num_params": 674,
       "params": {
-        "combo": "ssm_raw",
+        "combo": "SSM",
         "lr": 0.001,
         "weight_decay": 0.001,
         "dropout": 0.1,
@@ -32,14 +32,14 @@
       },
       "best_seed": 42
     },
-    "ssm_mfcc": {
-      "best_dev_macc": 0.8825,
-      "best_dev_acc": 0.8672,
-      "best_dev_loss": 0.2748,
-      "best_epoch": 5,
+    "SSM_MFCC": {
+      "best_dev_macc": 0.9020999999999999,
+      "best_dev_acc": 0.8858,
+      "best_dev_loss": 0.304,
+      "best_epoch": 29,
       "num_params": 1960,
       "params": {
-        "combo": "ssm_mfcc",
+        "combo": "SSM_MFCC",
         "lr": 0.001,
         "weight_decay": 0.001,
         "dropout": 0.1,
@@ -49,48 +49,14 @@
       },
       "best_seed": 142
     },
-    "ssm_log_mel": {
-      "best_dev_macc": 0.8931,
-      "best_dev_acc": 0.8935,
-      "best_dev_loss": 0.2536,
-      "best_epoch": 10,
+    "SSM_LOG-MEL": {
+      "best_dev_macc": 0.9067000000000001,
+      "best_dev_acc": 0.8969,
+      "best_dev_loss": 0.2722,
+      "best_epoch": 14,
       "num_params": 1960,
       "params": {
-        "combo": "ssm_log_mel",
-        "lr": 0.001,
-        "weight_decay": 0.001,
-        "dropout": 0.1,
-        "modality_dropout": 0.15,
-        "gate_hidden": 6,
-        "batch_size": 8
-      },
-      "best_seed": 42
-    },
-    "ssm_mel": {
-      "best_dev_macc": 0.8872,
-      "best_dev_acc": 0.8795999999999999,
-      "best_dev_loss": 0.2827,
-      "best_epoch": 6,
-      "num_params": 1960,
-      "params": {
-        "combo": "ssm_mel",
-        "lr": 0.001,
-        "weight_decay": 0.001,
-        "dropout": 0.1,
-        "modality_dropout": 0.15,
-        "gate_hidden": 6,
-        "batch_size": 8
-      },
-      "best_seed": 42
-    },
-    "ssm_mfcc_log_mel": {
-      "best_dev_macc": 0.8862000000000001,
-      "best_dev_acc": 0.8687999999999999,
-      "best_dev_loss": 0.2647,
-      "best_epoch": 9,
-      "num_params": 3111,
-      "params": {
-        "combo": "ssm_mfcc_log_mel",
+        "combo": "SSM_LOG-MEL",
         "lr": 0.001,
         "weight_decay": 0.001,
         "dropout": 0.1,
@@ -100,14 +66,48 @@
       },
       "best_seed": 142
     },
-    "ssm_mfcc_mel": {
-      "best_dev_macc": 0.892,
-      "best_dev_acc": 0.8689,
-      "best_dev_loss": 0.2932,
-      "best_epoch": 5,
+    "SSM_MEL": {
+      "best_dev_macc": 0.9125,
+      "best_dev_acc": 0.9025,
+      "best_dev_loss": 0.2851,
+      "best_epoch": 47,
+      "num_params": 1960,
+      "params": {
+        "combo": "SSM_MEL",
+        "lr": 0.001,
+        "weight_decay": 0.001,
+        "dropout": 0.1,
+        "modality_dropout": 0.15,
+        "gate_hidden": 6,
+        "batch_size": 8
+      },
+      "best_seed": 342
+    },
+    "SSM_MFCC_LOG-MEL": {
+      "best_dev_macc": 0.9091,
+      "best_dev_acc": 0.9117000000000001,
+      "best_dev_loss": 0.2628,
+      "best_epoch": 34,
       "num_params": 3111,
       "params": {
-        "combo": "ssm_mfcc_mel",
+        "combo": "SSM_MFCC_LOG-MEL",
+        "lr": 0.001,
+        "weight_decay": 0.001,
+        "dropout": 0.1,
+        "modality_dropout": 0.15,
+        "gate_hidden": 6,
+        "batch_size": 8
+      },
+      "best_seed": 442
+    },
+    "SSM_MFCC_MEL": {
+      "best_dev_macc": 0.9113,
+      "best_dev_acc": 0.9043000000000001,
+      "best_dev_loss": 0.2941,
+      "best_epoch": 23,
+      "num_params": 3111,
+      "params": {
+        "combo": "SSM_MFCC_MEL",
         "lr": 0.001,
         "weight_decay": 0.001,
         "dropout": 0.1,
@@ -117,14 +117,14 @@
       },
       "best_seed": 142
     },
-    "ssm_log_mel_mel": {
-      "best_dev_macc": 0.8795000000000001,
-      "best_dev_acc": 0.8534,
-      "best_dev_loss": 0.3175,
-      "best_epoch": 11,
+    "SSM_LOG-MEL_MEL": {
+      "best_dev_macc": 0.8983,
+      "best_dev_acc": 0.9037000000000001,
+      "best_dev_loss": 0.2563,
+      "best_epoch": 23,
       "num_params": 3111,
       "params": {
-        "combo": "ssm_log_mel_mel",
+        "combo": "SSM_LOG-MEL_MEL",
         "lr": 0.001,
         "weight_decay": 0.001,
         "dropout": 0.1,
@@ -132,16 +132,16 @@
         "gate_hidden": 6,
         "batch_size": 8
       },
-      "best_seed": 42
+      "best_seed": 442
     },
-    "ssm_all_3": {
-      "best_dev_macc": 0.8987,
-      "best_dev_acc": 0.8564,
-      "best_dev_loss": 0.2951,
-      "best_epoch": 12,
+    "Full_Combination": {
+      "best_dev_macc": 0.9209999999999999,
+      "best_dev_acc": 0.9216,
+      "best_dev_loss": 0.2308,
+      "best_epoch": 60,
       "num_params": 4262,
       "params": {
-        "combo": "ssm_all_3",
+        "combo": "Full_Combination",
         "lr": 0.001,
         "weight_decay": 0.001,
         "dropout": 0.1,
@@ -149,67 +149,16 @@
         "gate_hidden": 6,
         "batch_size": 8
       },
-      "best_seed": 42
+      "best_seed": 442
     },
-    "cnn_mfcc": {
-      "best_dev_macc": 0.8687999999999999,
-      "best_dev_acc": 0.8179000000000001,
-      "best_dev_loss": 0.334,
-      "best_epoch": 4,
+    "MFCC": {
+      "best_dev_macc": 0.9051,
+      "best_dev_acc": 0.8722,
+      "best_dev_loss": 0.2936,
+      "best_epoch": 26,
       "num_params": 1012,
       "params": {
-        "combo": "cnn_mfcc",
-        "lr": 0.001,
-        "weight_decay": 0.001,
-        "dropout": 0.1,
-        "modality_dropout": 0.15,
-        "gate_hidden": 6,
-        "batch_size": 8
-      },
-      "best_seed": 42
-    },
-    "cnn_log_mel": {
-      "best_dev_macc": 0.8756,
-      "best_dev_acc": 0.8426,
-      "best_dev_loss": 0.3174,
-      "best_epoch": 15,
-      "num_params": 1012,
-      "params": {
-        "combo": "cnn_log_mel",
-        "lr": 0.001,
-        "weight_decay": 0.001,
-        "dropout": 0.1,
-        "modality_dropout": 0.15,
-        "gate_hidden": 6,
-        "batch_size": 8
-      },
-      "best_seed": 42
-    },
-    "cnn_mel": {
-      "best_dev_macc": 0.8679000000000001,
-      "best_dev_acc": 0.8349,
-      "best_dev_loss": 0.3889,
-      "best_epoch": 7,
-      "num_params": 1012,
-      "params": {
-        "combo": "cnn_mel",
-        "lr": 0.001,
-        "weight_decay": 0.001,
-        "dropout": 0.1,
-        "modality_dropout": 0.15,
-        "gate_hidden": 6,
-        "batch_size": 8
-      },
-      "best_seed": 42
-    },
-    "cnn_mfcc_log_mel": {
-      "best_dev_macc": 0.8814,
-      "best_dev_acc": 0.8519,
-      "best_dev_loss": 0.3061,
-      "best_epoch": 7,
-      "num_params": 2322,
-      "params": {
-        "combo": "cnn_mfcc_log_mel",
+        "combo": "MFCC",
         "lr": 0.001,
         "weight_decay": 0.001,
         "dropout": 0.1,
@@ -219,31 +168,14 @@
       },
       "best_seed": 142
     },
-    "cnn_mfcc_mel": {
-      "best_dev_macc": 0.8726999999999999,
-      "best_dev_acc": 0.8101999999999999,
-      "best_dev_loss": 0.3556,
-      "best_epoch": 7,
-      "num_params": 2322,
+    "LOG-MEL": {
+      "best_dev_macc": 0.8951,
+      "best_dev_acc": 0.8728,
+      "best_dev_loss": 0.294,
+      "best_epoch": 56,
+      "num_params": 1012,
       "params": {
-        "combo": "cnn_mfcc_mel",
-        "lr": 0.001,
-        "weight_decay": 0.001,
-        "dropout": 0.1,
-        "modality_dropout": 0.15,
-        "gate_hidden": 6,
-        "batch_size": 8
-      },
-      "best_seed": 42
-    },
-    "cnn_log_mel_mel": {
-      "best_dev_macc": 0.8815000000000001,
-      "best_dev_acc": 0.8612000000000001,
-      "best_dev_loss": 0.2988,
-      "best_epoch": 7,
-      "num_params": 2322,
-      "params": {
-        "combo": "cnn_log_mel_mel",
+        "combo": "LOG-MEL",
         "lr": 0.001,
         "weight_decay": 0.001,
         "dropout": 0.1,
@@ -253,14 +185,82 @@
       },
       "best_seed": 142
     },
-    "cnn_all_3": {
-      "best_dev_macc": 0.8803,
-      "best_dev_acc": 0.8318000000000001,
-      "best_dev_loss": 0.3241,
-      "best_epoch": 3,
+    "MEL": {
+      "best_dev_macc": 0.8847,
+      "best_dev_acc": 0.858,
+      "best_dev_loss": 0.3463,
+      "best_epoch": 21,
+      "num_params": 1012,
+      "params": {
+        "combo": "MEL",
+        "lr": 0.001,
+        "weight_decay": 0.001,
+        "dropout": 0.1,
+        "modality_dropout": 0.15,
+        "gate_hidden": 6,
+        "batch_size": 8
+      },
+      "best_seed": 42
+    },
+    "MFCC_LOG-MEL": {
+      "best_dev_macc": 0.904,
+      "best_dev_acc": 0.8906999999999999,
+      "best_dev_loss": 0.2914,
+      "best_epoch": 12,
+      "num_params": 2322,
+      "params": {
+        "combo": "MFCC_LOG-MEL",
+        "lr": 0.001,
+        "weight_decay": 0.001,
+        "dropout": 0.1,
+        "modality_dropout": 0.15,
+        "gate_hidden": 6,
+        "batch_size": 8
+      },
+      "best_seed": 142
+    },
+    "MFCC_MEL": {
+      "best_dev_macc": 0.9036,
+      "best_dev_acc": 0.8826999999999999,
+      "best_dev_loss": 0.3094,
+      "best_epoch": 22,
+      "num_params": 2322,
+      "params": {
+        "combo": "MFCC_MEL",
+        "lr": 0.001,
+        "weight_decay": 0.001,
+        "dropout": 0.1,
+        "modality_dropout": 0.15,
+        "gate_hidden": 6,
+        "batch_size": 8
+      },
+      "best_seed": 42
+    },
+    "LOG-MEL_MEL": {
+      "best_dev_macc": 0.8986,
+      "best_dev_acc": 0.8895000000000001,
+      "best_dev_loss": 0.2634,
+      "best_epoch": 41,
+      "num_params": 2322,
+      "params": {
+        "combo": "LOG-MEL_MEL",
+        "lr": 0.001,
+        "weight_decay": 0.001,
+        "dropout": 0.1,
+        "modality_dropout": 0.15,
+        "gate_hidden": 6,
+        "batch_size": 8
+      },
+      "best_seed": 442
+    },
+    "MFCC_LOG-MEL_MEL": {
+      "best_dev_macc": 0.9051,
+      "best_dev_acc": 0.8741,
+      "best_dev_loss": 0.287,
+      "best_epoch": 18,
       "num_params": 3473,
       "params": {
-        "combo": "cnn_all_3",
+        "combo": "MFCC_LOG-MEL_MEL",
         "lr": 0.001,
         "weight_decay": 0.001,
         "dropout": 0.1,

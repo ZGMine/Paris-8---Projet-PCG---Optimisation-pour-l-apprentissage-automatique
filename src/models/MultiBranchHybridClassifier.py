@@ -11,7 +11,7 @@ from .SimpleSSMClassifier import SimpleSSMClassifier
 #   - 7 2D-CNN-only combinations (without SSM): all non-empty subsets of {MFCC, LOG-MEL, MEL}
 COMBO_BRANCHES: dict[str, list[str]] = {
     # --- SSM-only baseline (1 combination) ---
-    "SSM_RAW": ["ssm_raw"],
+    "SSM": ["ssm_raw"],
     # --- With Micro SSM (7 combinations) ---
     "SSM_MFCC": ["ssm_raw", "cnn_mfcc"],
     "SSM_LOG-MEL": ["ssm_raw", "cnn_log_mel"],
@@ -27,7 +27,7 @@ COMBO_BRANCHES: dict[str, list[str]] = {
     "MFCC_LOG-MEL": ["cnn_mfcc", "cnn_log_mel"],
     "MFCC_MEL": ["cnn_mfcc", "cnn_mel"],
     "LOG-MEL_MEL": ["cnn_log_mel", "cnn_mel"],
-    "CNN_Combination": ["cnn_mfcc", "cnn_log_mel", "cnn_mel"],
+    "MFCC_LOG-MEL_MEL": ["cnn_mfcc", "cnn_log_mel", "cnn_mel"],
 }
 
 

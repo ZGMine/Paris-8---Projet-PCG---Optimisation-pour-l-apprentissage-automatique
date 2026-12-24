@@ -133,18 +133,3 @@ signal (1 × 5000, 5 s à 1 kHz)
 |---|---|---|---|---|---|---|
 | 0.416 | 0.930 | 0.902 | 0.916 | ~3 ms / enregistrement (CPU) | 13.15 millions | 57,442
 
-
-
-
-
-### Résultats du transformer avec attention complète (57 442 paramètres) (jeu de test)
-
-| Perte | Sensibilité | Spécificité | Moyenne | Inférence | Paramètres |
-|---|---|---|---|---|
-| 0.416 | 0.930 | 0.902 | 0.916 | ~3 ms / enregistrement (CPU) |
-
-### Résultats du transformer sans positional encoding (49 906 paramètres) (jeu de test)
-
-| Perte | Sensibilité | Spécificité | Moyenne | Inférence | Paramètres |
-|---|---|---|---|---|
-| 0.416 | 0.930 | 0.902 | 0.916 | ~3 ms / enregistrement (CPU) |

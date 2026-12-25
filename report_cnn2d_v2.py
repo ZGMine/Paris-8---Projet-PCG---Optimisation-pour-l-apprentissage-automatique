@@ -16,6 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 from sklearn.metrics import roc_auc_score, roc_curve
+from torch.utils.flop_counter import FlopCounterMode
 
 from src.models.cnn2d_v2 import ResCNN2D
 from src.preprocess.features import FeatureConfig, build_cache
@@ -137,6 +138,15 @@ def progression_plot(rows, path):
 
 
 @torch.no_grad()
+def macs_per_window(model, in_channels, n_mels, window):
+    """Multiplications-accumulations pour UNE fenêtre de 5 s (FLOPs / 2), hors calcul du Log-Mel."""
+    model.eval()
+    with FlopCounterMode(display=False) as counter:
+        model(torch.zeros(1, in_channels, n_mels, window))
+    return counter.get_total_flops() / 2
+
+
+@torch.no_grad()
 def latency(models, specs, indices, window, hop):
     for m in models:
         m.eval()
@@ -204,6 +214,7 @@ def main():
     torch.set_num_threads(1)
     lat_single = latency(models[:1], specs, test_idx, window, hop)
     lat_ens = latency(models, specs, test_idx, window, hop)
+    macs = macs_per_window(models[0], specs[0].shape[0], specs[0].shape[1], window)
 
     summary = {
         "n_parameters_per_model": res["n_parameters"], "n_models": len(runs), "mode": "cv" if cv else "fixed",
@@ -211,6 +222,7 @@ def main():
         "single_test_acc_mean": float(np.mean([r["test"]["acc"] for r in runs])),
         "ensemble_test": ens["test"], "ensemble_oof": ens.get("oof"), "ensemble_val": ens.get("val"),
         "test_auc": float(auc),
+        "macs_per_window_single": macs, "macs_per_window_ensemble": macs * len(models),
         "latency_ms_single_1thread": lat_single, "latency_ms_ensemble_1thread": lat_ens,
         "per_subset_test_acc": {k: {"acc": float(a), "n": n} for k, (a, n) in subset_acc.items()},
         "per_model": [{"name": run_name(r), "best_epoch": r["best_epoch"], "val_macc": r["val"]["macc"],
@@ -231,6 +243,7 @@ def main():
               f"(TP {o['tp']} TN {o['tn']} FP {o['fp']} FN {o['fn']})")
     print(f"Test : TP {e['tp']} TN {e['tn']} FP {e['fp']} FN {e['fn']}")
     print(f"AUC test {auc:.3f} | latence 1 modèle {lat_single:.2f} ms | ensemble {lat_ens:.2f} ms (CPU, 1 thread)")
+    print(f"MACs par fenêtre de 5 s : {macs / 1e6:.2f} M (1 modèle), {macs * len(models) / 1e6:.2f} M (ensemble)")
     print("Par sous-base :", {k: f"{a:.3f} (n={n})" for k, (a, n) in subset_acc.items()})
     print("Progression :", [(r[0], round(r[1], 4)) for r in rows])
 

@@ -13,7 +13,8 @@
 | Sensibilité / Spécificité test | 0,880 / 0,865 | **0,870 / 0,915** |
 | AUC test | — | **0,974** |
 | Paramètres | 1 282 | 319 365 par modèle (× 5) |
-| Latence par enregistrement (CPU) | 3,97 ms (autre machine, multi-thread) | 21 ms par modèle, 96 ms pour l'ensemble (1 thread) |
+| MACs par fenêtre de 5 s | 1,8 M | 78,4 M par modèle (392 M pour l'ensemble) |
+| Latence par enregistrement (CPU) | 3,97 ms (autre machine, multi-thread) | environ 23 ms par modèle, 117 ms pour l'ensemble (1 thread) |
 
 ![Progression](outputs/cnn2d_v2/progression.png)
 
@@ -51,6 +52,7 @@ Les 5 modèles entraînés sont fournis dans `outputs/cnn2d_v2/checkpoints/` (1,
 | `report_cnn2d_v2.py` | Figures, latence, `summary.json` |
 | `outputs/cnn2d_v2/results.json` | Toutes les prédictions, historiques et métriques |
 | `outputs/cnn2d_v2/ablations/` | Résultats des variantes intermédiaires |
+| `docs/rapport_track1_cnn2d.tex` | Texte LaTeX de la partie CNN 2D, prêt à intégrer au rapport du groupe |
 
 ---
 
@@ -67,8 +69,8 @@ Les 5 modèles entraînés sont fournis dans `outputs/cnn2d_v2/checkpoints/` (1,
 ## 3. Le modèle ResCNN2D
 
 ```
-Log-Mel 5 s  [3 × 32 × 157]        (Log-Mel, Δ, ΔΔ  ×  32 bandes 25-400 Hz  ×  157 trames de 32 ms)
-  → BatchNorm → Conv 3×3 (3→16) → BN → ReLU                         [16 × 32 × 157]
+Log-Mel 5 s  [3 × 32 × 156]        (Log-Mel, Δ, ΔΔ  ×  32 bandes 25-400 Hz  ×  156 trames de 32 ms)
+  → BatchNorm → Conv 3×3 (3→16) → BN → ReLU                         [16 × 32 × 156]
   → Bloc résiduel 1 (16)  + SE + MaxPool 2×2 + Dropout2d            [16 × 16 × 78]
   → Bloc résiduel 2 (32)  + SE + MaxPool 2×2 + Dropout2d            [32 ×  8 × 39]
   → Bloc résiduel 3 (64)  + SE + MaxPool 2×2 + Dropout2d            [64 ×  4 × 19]
@@ -82,7 +84,7 @@ Bloc résiduel : `Conv3×3 → BN → ReLU → Conv3×3 → BN → SE` + raccour
 
 | Composant | Paramètres | Sortie (pas temporel d'une trame) |
 |---|---|---|
-| Entrée (BN + Conv 3→16) | 470 | 16 × 32 × 157 (32 ms) |
+| Entrée (BN + Conv 3→16) | 470 | 16 × 32 × 156 (32 ms) |
 | Bloc 1 (16) | 4 820 | 16 × 16 × 78 (64 ms) |
 | Bloc 2 (32) | 15 080 | 32 × 8 × 39 (128 ms) |
 | Bloc 3 (64) | 59 856 | 64 × 4 × 19 (256 ms) |
@@ -180,9 +182,9 @@ Le même constat apparaît en validation croisée, sur 2 754 enregistrements :
 
 **3. Le vrai verrou : le décalage entre sous-bases.** training-e (66 % des données) est presque résolu : 99,4 % d'accuracy. Les autres sous-bases plafonnent entre 63 et 75 %, sauf training-c, trop petite pour conclure (26 enregistrements). Dans training-a, 71 % des enregistrements sont anormaux et la spécificité tombe à 0,35. L'hypothèse la plus probable : le réseau reconnaît en partie l'*origine* d'un enregistrement (stéthoscope, hôpital) et en déduit une probabilité a priori, au lieu d'écouter seulement le cœur. Le diagnostic de la V1 (décalage de domaine) se confirme à plus grande échelle. C'est la piste d'amélioration la plus prometteuse (section 9).
 
-**4. EMA et ensemble.** L'EMA des poids apporte le gain le plus net : MAcc test de 0,882 à 0,905 pour la seed 0, et 0,896 en moyenne sur 4 seeds. Elle lisse aussi les courbes de validation, donc la sélection de l'époque est moins sensible au bruit. L'ensemble réduit surtout la variance (± 1,4 point d'un pli à l'autre) et donne la meilleure AUC (0,974). Au seuil 0,5, il ne dépasse pas toujours le meilleur modèle seul, mais on ne peut pas savoir à l'avance lequel sera le meilleur.
+**4. EMA et ensemble.** L'EMA des poids est le seul composant testé séparément : elle fait passer la MAcc test de 0,882 à 0,905 pour la seed 0, et 0,896 en moyenne sur 4 seeds. Elle lisse aussi les courbes de validation, donc la sélection de l'époque est moins sensible au bruit. L'ensemble réduit surtout la variance (± 1,4 point d'un pli à l'autre) et donne la meilleure AUC (0,974). Au seuil 0,5, il ne dépasse pas toujours le meilleur modèle seul, mais on ne peut pas savoir à l'avance lequel sera le meilleur.
 
-**5. Coût.** 319 365 paramètres par modèle (1,3 Mo), soit 250 fois la V1. L'ensemble analyse un enregistrement en 96 ms sur un seul cœur de CPU. Les enregistrements durent 20 s en moyenne : c'est largement compatible avec un usage en temps réel.
+**5. Coût.** 319 365 paramètres par modèle (1,3 Mo), soit 250 fois la V1, et 78,4 M MACs par fenêtre de 5 s, soit 44 fois la V1 (1,8 M). Les MACs sont comptés avec `torch.utils.flop_counter` (FLOPs / 2), sans le calcul du Log-Mel. L'ensemble analyse un enregistrement en 117 ms environ sur un seul cœur de CPU. Les enregistrements durent 20 s en moyenne : c'est largement compatible avec un usage en temps réel.
 
 ---
 

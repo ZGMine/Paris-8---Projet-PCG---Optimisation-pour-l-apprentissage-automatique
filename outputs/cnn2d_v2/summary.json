@@ -31,8 +31,10 @@
  },
  "ensemble_val": null,
  "test_auc": 0.9735492227979274,
- "latency_ms_single_1thread": 21.19967713991738,
- "latency_ms_ensemble_1thread": 95.81765431687145,
+ "macs_per_window_single": 78388736.0,
+ "macs_per_window_ensemble": 391943680.0,
+ "latency_ms_single_1thread": 23.222378631687224,
+ "latency_ms_ensemble_1thread": 117.10801729012343,
  "per_subset_test_acc": {
   "a": {
    "acc": 0.7647058823529411,

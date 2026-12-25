@@ -1,0 +1,78 @@
+% =============================================================================
+% Track 1 (2D-CNN, branch oualid-cnn2d): text for the group report
+% (docs/ on branch Aurelien_SSM, version of 25/12).
+% All numbers come from outputs/cnn2d_v2/results.json and summary.json.
+% Five blocks, each with the place where it goes. With the five blocks in
+% place, the report compiles with no error and no undefined reference.
+% =============================================================================
+
+
+% -----------------------------------------------------------------------------
+% (1) Section "Paradigm Exploration", \subsection{2D-CNN Spectral Baseline}:
+%     replaces its paragraph. Correction: 87.3% is the held-out TEST MAcc
+%     (validation MAcc of the V1 was 89.1%).
+% -----------------------------------------------------------------------------
+Our first track built a compact 2D-CNN baseline (1,282 parameters, 2 convolutional blocks, 1.8 MMACs per 5~s window) on 25--400~Hz Log-Mel 5~s windows with class-weighted cross-entropy, close to the spectral CNNs of 2016 \cite{potes2016, rubin2017}. It reached 87.3\% held-out test $\mathrm{MAcc}$ (86.8\% $\mathrm{Acc}$), but it was sensitive to the hospital of origin (\texttt{training-f}), and scaling it $18\times$ to 23.6k parameters brought little. We then checked whether model size was the limit with a much larger residual network, ResCNN2D (Section~\ref{sec:cnn2d_scaling}).
+
+
+% -----------------------------------------------------------------------------
+% (2) Table "Initial Three-Paradigm Exploration Summary" (tab:three_branches):
+%     new row just below "2D-CNN Light (T1)".
+% -----------------------------------------------------------------------------
+ResCNN2D ens. (T1)     & Log-Mel+$\Delta$ 5~s & 1,596,825 & 87.0 & 91.5 & 89.2 \\
+
+
+% -----------------------------------------------------------------------------
+% (3) Section "Experimental Results": new subsection after
+%     \subsection{Effect of Positional Encoding}, just before the two lines
+%     \FloatBarrier and \subsection{Comparison with Literature}
+%     (it cites Table~\ref{tab:pos} of the positional-encoding subsection).
+% -----------------------------------------------------------------------------
+\subsection{Scaling the 2D-CNN: Capacity Versus Domain Shift}
+\label{sec:cnn2d_scaling}
+To check whether the 2D-CNN was limited by its size, we trained a much larger network on the same input. ResCNN2D has a $3\times3$ stem and four residual blocks (16, 32, 64 and 128 channels) with batch normalization and squeeze-and-excitation \cite{he2016resnet, hu2018senet}, followed by attention and max pooling over time. The input is a 32-band 25--400~Hz Log-Mel spectrogram with $\Delta$ and $\Delta^2$ channels; we subtract the mean of each band over time, which removes part of the stethoscope's frequency response. We train with AdamW, a one-cycle learning rate, light SpecAugment, label smoothing and an exponential moving average (EMA) of the weights, and keep the epoch with the best Dev $\mathrm{MAcc}$. The final model averages the outputs of five models, one per fold of a 5-fold split of the 2,754 non-test recordings (stratified by subset and class). It is tested with a fixed 0.5 threshold on the same 486 test recordings as the 1,282-parameter baseline.
+
+\begin{table}[htbp]
+\caption{Scaling the 2D-CNN Track (Same 486-Recording Held-Out Test)}
+\label{tab:cnn2d_scaling}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Model}$^{\uparrow}$ & \textbf{Params} & \textbf{MMACs} & \textbf{Se (\%)} & \textbf{Sp (\%)} & \textbf{MAcc (\%)} & \textbf{Acc (\%)} \\
+\midrule
+Light 2D-CNN (V1)            & \textbf{1,282} & \textbf{1.8} & \textbf{88.0} & 86.5 & 87.3 & 86.8 \\
+ResCNN2D, single (5 folds)   & 319,365   & 78.4  & 86.0 & \textbf{91.6} & 88.8 $\pm$ 1.4 & 90.4 \\
+ResCNN2D, 5-fold ensemble    & 1,596,825 & 392.0 & 87.0 & 91.5 & \textbf{89.2} & \textbf{90.5} \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{2pt}
+\parbox{\columnwidth}{\scriptsize $^{\uparrow}$Sorted by ascending parameter count. Single: mean $\pm$ std of the five fold models. Ensemble: AUC 97.4\%; 5-fold out-of-fold $\mathrm{MAcc}$ 90.4\% on 2,754 recordings. MMACs per 5~s window (\texttt{torch.utils.flop\_counter}), Log-Mel extraction excluded.}
+\end{table}
+
+\paragraph{Gain from capacity.} The model is 249 times larger and needs 44 times more MACs, but it gains only $+1.5$~pp $\mathrm{MAcc}$ on average and $+1.9$~pp as an ensemble, while accuracy goes above 90\% (Table~\ref{tab:cnn2d_scaling}). The only component we ablated, the EMA of the weights, raised test $\mathrm{MAcc}$ from 88.2\% to 90.5\% for the same seed.
+
+\paragraph{Per-subset results.} The out-of-fold predictions show where the errors come from: accuracy is 99.4\% on \texttt{training-e}, but only 63--75\% on \texttt{training-a}, \texttt{-b}, \texttt{-d} and \texttt{-f}, and the specificity on \texttt{training-a}, where most recordings are abnormal, is only 0.35. The Transformers of Track~2 have the same problem: their AUC on \texttt{training-a} is 63--70\% while their pooled AUC is about 96\% (Table~\ref{tab:pos}). With a different split, ResCNN2D reaches an AUC of 83\% on the 51 test recordings of \texttt{training-a} (78\% out of fold).
+
+\paragraph{Takeaway.} Model size is not what limits the spectral CNN: most of the remaining errors come from the differences between hospitals, and adding parameters does not fix them. This is in line with the frugal approach of our micro hybrid.
+
+
+% -----------------------------------------------------------------------------
+% (4) Table "Comparison Against PhysioNet/CinC 2016 Benchmarks" (tab:sota_comparison):
+%     team tracks are sorted by parameter count, so this row goes
+%     just below "Team Track 2: Linformer (Learned)".
+% -----------------------------------------------------------------------------
+Team Track 1: ResCNN2D (5-fold ensemble)         & 2026 & 1,596,825 & 87.00 & 91.45 & 89.23 / 90.53 & Held-Out Test (70/15/15, AUC 97.4) \\
+
+
+% -----------------------------------------------------------------------------
+% (5) Bibliography: the two entries go just after \bibitem{rubin2017}.
+% -----------------------------------------------------------------------------
+\bibitem{he2016resnet}
+K.~He, X.~Zhang, S.~Ren, and J.~Sun, ``Deep residual learning for image recognition,'' in \emph{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2016, pp. 770--778.
+
+\bibitem{hu2018senet}
+J.~Hu, L.~Shen, and G.~Sun, ``Squeeze-and-excitation networks,'' in \emph{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2018, pp. 7132--7141.

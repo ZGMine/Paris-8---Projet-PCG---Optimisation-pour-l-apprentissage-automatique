@@ -1,12 +1,10 @@
 # Classer les sons du cœur avec un CNN 2D : jusqu'où la taille aide-t-elle ?
 
-> Master 2 I2A, Université Paris 8 · Module « Optimisation et techniques avancées pour l'apprentissage automatique »<br/>
-> Branche `oualid-cnn2d` · Piste 1 du projet de groupe (CNN 2D sur spectrogrammes) · Oualid GHALEM
+**Oualid GHALEM** · Master 2 I2A, Université Paris 8 · Module « Optimisation et techniques avancées pour l'apprentissage automatique » · Piste 1 du projet de groupe (branche `oualid-cnn2d`)
 
-<p align="center">
-  <img src="outputs/cnn2d_v2/progression.png" alt="Progression de la MAcc sur le test, de la V1 à la V2" width="820"/><br/>
-  <sub>De la V1 à la V2 : MAcc sur les mêmes 486 enregistrements de test.</sub>
-</p>
+![Progression de la MAcc sur le test, de la V1 à la V2](outputs/cnn2d_v2/progression.png)
+
+*De la V1 à la V2 : MAcc sur les mêmes 486 enregistrements de test.*
 
 ## En bref
 
@@ -15,7 +13,7 @@ Un phonocardiogramme (PCG), c'est le son du cœur enregistré au stéthoscope. L
 Je suis parti d'un très petit CNN 2D (1 282 paramètres), puis j'ai construit un réseau **250 fois plus gros** pour voir ce que la taille apporte vraiment.
 
 - **Résultat :** 90,5 % d'accuracy et une MAcc de 0,892 sur le test, et une MAcc de 0,904 en validation croisée.
-- **Ce que j'en retiens :** la taille aide peu (+1,9 point de MAcc). Ce qui limite vraiment, ce sont les différences entre les hôpitaux qui ont enregistré les sons.
+- **Le message :** la taille aide peu (+1,9 point de MAcc). Ce qui limite vraiment, ce sont les différences entre les hôpitaux qui ont enregistré les sons.
 
 ## Le projet de groupe
 
@@ -66,21 +64,19 @@ L'ensemble fait la moyenne des réponses des 5 modèles de la validation croisé
   → normal / anormal
 ```
 
-## Ce que j'en retiens
+## Trois enseignements
 
 **1. La taille n'est pas le verrou.** Avec 249 fois plus de paramètres et 44 fois plus de calculs, le modèle seul gagne +1,5 point de MAcc, et l'ensemble +1,9 point. L'accuracy passe bien au-dessus de 90 %, mais le gain reste faible pour un réseau aussi gros.
 
 **2. Le vrai problème, ce sont les hôpitaux.**
 
-<p align="center">
-  <img src="outputs/cnn2d_v2/per_subset.png" alt="Accuracy sur le test pour chaque sous-base" width="620"/>
-</p>
+![Accuracy sur le test pour chaque sous-base](outputs/cnn2d_v2/per_subset.png)
 
-Sur le test, le modèle reconnaît 99,1 % des enregistrements de `training-e` (338 enregistrements), mais seulement 54,5 à 76,5 % de ceux de `training-a`, `b` et `f`. La validation croisée, sur beaucoup plus d'enregistrements, dit la même chose : 99,4 % sur `training-e`, et 63 à 75 % sur `training-a`, `b`, `d` et `f`. Les Transformers de Julien butent eux aussi sur `training-a`. Ça rejoint le choix du groupe de miser sur des modèles minuscules : grossir le réseau ne règle pas ce problème.
+Sur le test, le modèle reconnaît 99,1 % des enregistrements de `training-e` (338 enregistrements), mais seulement 54,5 à 76,5 % de ceux de `training-a`, `b` et `f`. La validation croisée, sur beaucoup plus d'enregistrements, dit la même chose : 99,4 % sur `training-e`, et 63 à 75 % sur `training-a`, `b`, `d` et `f`. Les Transformers de la piste 2 butent eux aussi sur `training-a`. Ça rejoint le choix du groupe de miser sur des modèles minuscules : grossir le réseau ne règle pas ce problème.
 
 **3. L'EMA des poids aide nettement.** C'est le seul composant que j'ai testé séparément. Avec la même seed, elle fait passer la MAcc test de 0,882 à 0,905, et la moyenne sur 4 seeds est de 0,896.
 
-## Limites
+## Limites de ce travail
 
 - Il n'y a qu'un seul jeu de test, de 486 enregistrements dont 100 anormaux, d'où la marge de ± 3,6 points sur la MAcc.
 - Les membres du groupe n'utilisent pas tous le même découpage : il faut comparer les chiffres du groupe avec prudence.

@@ -11,7 +11,7 @@
 | MAcc test | 0,873 | **0,892** |
 | Accuracy test | 86,8 % | **90,5 %** |
 | Sensibilité / Spécificité test | 0,880 / 0,865 | **0,870 / 0,915** |
-| AUC test | — | **0,974** |
+| AUC test | non calculée | **0,974** |
 | Paramètres | 1 282 | 319 365 par modèle (× 5) |
 | MACs par fenêtre de 5 s | 1,8 M | 78,4 M par modèle (392 M pour l'ensemble) |
 | Latence par enregistrement (CPU) | 3,97 ms (autre machine, multi-thread) | environ 23 ms par modèle, 117 ms pour l'ensemble (1 thread) |
@@ -109,7 +109,7 @@ Ces choix ont été introduits ensemble (étape 2 du tableau 5.2). Leurs contrib
 |---|---|---|
 | Entrée | 1 canal Log-Mel | Log-Mel + Δ + ΔΔ, normalisation par bande |
 | Fenêtres par enregistrement et par époque | 1 | 4 (tirées au hasard) |
-| Augmentation | — | SpecAugment léger : 1 masque de fréquence (≤ 4 bandes), 2 masques de temps (≤ 0,5 s) |
+| Augmentation | aucune | SpecAugment léger : 1 masque de fréquence (≤ 4 bandes), 2 masques de temps (≤ 0,5 s) |
 | Perte | CE pondérée | CE pondérée (anormal × 3,9) + *label smoothing* 0,05 |
 | Optimiseur | Adam, lr 1e-3 | AdamW (wd 0,01), **OneCycle** lr max 2e-3, gradient clipping 1,0 |
 | Époques / batch | 30 / 16 | 30 / 32 |

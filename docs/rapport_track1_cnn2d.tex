@@ -12,7 +12,7 @@
 %     replaces its paragraph. Correction: 87.3% is the held-out TEST MAcc
 %     (validation MAcc of the V1 was 89.1%).
 % -----------------------------------------------------------------------------
-Our first track built a compact 2D-CNN baseline (1,282 parameters, 2 convolutional blocks, 1.8 MMACs per 5~s window) on 25--400~Hz Log-Mel 5~s windows with class-weighted cross-entropy, close to the spectral CNNs of 2016 \cite{potes2016, rubin2017}. It reached 87.3\% held-out test $\mathrm{MAcc}$ (86.8\% $\mathrm{Acc}$), but it was sensitive to the hospital of origin (\texttt{training-f}), and scaling it $18\times$ to 23.6k parameters brought little. We then checked whether model size was the limit with a much larger residual network, ResCNN2D (Section~\ref{sec:cnn2d_scaling}).
+Our first track built a compact 2D-CNN baseline (1,282 parameters, 2 convolutional blocks, 1.8 MMACs per 5~s window) on 25--400~Hz Log-Mel 5~s windows with class-weighted cross-entropy, in the spirit of the 2016 spectral CNNs \cite{potes2016, rubin2017}. It reached 87.3\% held-out test $\mathrm{MAcc}$ (86.8\% $\mathrm{Acc}$) but remained sensitive to the recording site, especially \texttt{training-f}. A 3-block variant $18\times$ larger (23.6k parameters) raised the mean test $\mathrm{MAcc}$ over several seeds by only 0.6~pp (86.7\% to 87.3\%). We then tested whether model size was the limit with a much larger residual network, ResCNN2D (Section~\ref{sec:cnn2d_scaling}).
 
 
 % -----------------------------------------------------------------------------
@@ -30,7 +30,7 @@ ResCNN2D ens. (T1)     & Log-Mel+$\Delta$ 5~s & 1,596,825 & 87.0 & 91.5 & 89.2 \
 % -----------------------------------------------------------------------------
 \subsection{Scaling the 2D-CNN: Capacity Versus Domain Shift}
 \label{sec:cnn2d_scaling}
-To check whether the 2D-CNN was limited by its size, we trained a much larger network on the same input. ResCNN2D has a $3\times3$ stem and four residual blocks (16, 32, 64 and 128 channels) with batch normalization and squeeze-and-excitation \cite{he2016resnet, hu2018senet}, followed by attention and max pooling over time. The input is a 32-band 25--400~Hz Log-Mel spectrogram with $\Delta$ and $\Delta^2$ channels; we subtract the mean of each band over time, which removes part of the stethoscope's frequency response. We train with AdamW, a one-cycle learning rate, light SpecAugment, label smoothing and an exponential moving average (EMA) of the weights, and keep the epoch with the best Dev $\mathrm{MAcc}$. The final model averages the outputs of five models, one per fold of a 5-fold split of the 2,754 non-test recordings (stratified by subset and class). It is tested with a fixed 0.5 threshold on the same 486 test recordings as the 1,282-parameter baseline.
+To check whether the size of the 2D-CNN was limiting it, we trained a much larger network on the same input. ResCNN2D has a $3\times3$ stem and four residual blocks (16, 32, 64 and 128 channels) with batch normalization and squeeze-and-excitation \cite{he2016resnet, hu2018senet}, followed by attention and max pooling over time. The input is a 32-band 25--400~Hz Log-Mel spectrogram with $\Delta$ and $\Delta^2$ channels. We subtract the mean of each band over time to reduce the influence of each stethoscope's frequency response, an effect we did not measure separately. Training uses AdamW \cite{loshchilov2019adamw}, a one-cycle learning-rate schedule \cite{smith2019superconvergence}, light SpecAugment \cite{park2019specaugment}, label smoothing \cite{szegedy2016inception} and an exponential moving average (EMA) of the weights, a variant of Polyak averaging \cite{polyak1992}; for each run, we keep the epoch with the best Dev $\mathrm{MAcc}$. The final model averages the probabilities of five models, one per fold of a 5-fold split of the 2,754 non-test recordings stratified by subset and class. It is tested with a fixed 0.5 threshold on the same 486 recordings as the 1,282-parameter baseline.
 
 \begin{table}[htbp]
 \caption{Scaling the 2D-CNN Track (Same 486-Recording Held-Out Test)}
@@ -53,11 +53,11 @@ ResCNN2D, 5-fold ensemble    & 1,596,825 & 392.0 & 87.0 & 91.5 & \textbf{89.2} &
 \parbox{\columnwidth}{\scriptsize $^{\uparrow}$Sorted by ascending parameter count. Single: mean $\pm$ std of the five fold models. Ensemble: AUC 97.4\%; 5-fold out-of-fold $\mathrm{MAcc}$ 90.4\% on 2,754 recordings. MMACs per 5~s window (\texttt{torch.utils.flop\_counter}), Log-Mel extraction excluded.}
 \end{table}
 
-\paragraph{Gain from capacity.} The model is 249 times larger and needs 44 times more MACs, but it gains only $+1.5$~pp $\mathrm{MAcc}$ on average and $+1.9$~pp as an ensemble, while accuracy goes above 90\% (Table~\ref{tab:cnn2d_scaling}). The only component we ablated, the EMA of the weights, raised test $\mathrm{MAcc}$ from 88.2\% to 90.5\% for the same seed.
+\paragraph{Gain from capacity.} Compared with the baseline, ResCNN2D has 249 times more parameters and needs 44 times more MACs per window. In return, test $\mathrm{MAcc}$ rises by only 1.5~pp for a single model and 1.9~pp for the ensemble, while accuracy goes above 90\% (Table~\ref{tab:cnn2d_scaling}). With only 100 abnormal test recordings, each test $\mathrm{MAcc}$ carries a 95\% confidence interval of about $\pm 3.6$~pp, so this difference should be read with caution. The EMA of the weights is the only component we ablated separately: for the same seed, it raised test $\mathrm{MAcc}$ from 88.2\% to 90.5\%.
 
-\paragraph{Per-subset results.} The out-of-fold predictions show where the errors come from: accuracy is 99.4\% on \texttt{training-e}, but only 63--75\% on \texttt{training-a}, \texttt{-b}, \texttt{-d} and \texttt{-f}, and the specificity on \texttt{training-a}, where most recordings are abnormal, is only 0.35. The Transformers of Track~2 have the same problem: their AUC on \texttt{training-a} is 63--70\% while their pooled AUC is about 96\% (Table~\ref{tab:pos}). With a different split, ResCNN2D reaches an AUC of 83\% on the 51 test recordings of \texttt{training-a} (78\% out of fold).
+\paragraph{Per-subset results.} Out-of-fold predictions show where the remaining errors come from. Accuracy reaches 99.4\% on \texttt{training-e} but stays between 63\% and 75\% on \texttt{training-a}, \texttt{-b}, \texttt{-d} and \texttt{-f}; on \texttt{training-a}, where most recordings are abnormal, specificity falls to 0.35. The attention models of Track~2 show the same weakness, with an AUC of 63--70\% on \texttt{training-a} against about 96\% overall (Table~\ref{tab:pos}). Under its own split, ResCNN2D reaches an AUC of 83\% on the 51 test recordings of \texttt{training-a} (78\% out of fold): higher, but still far from its overall AUC.
 
-\paragraph{Takeaway.} Model size is not what limits the spectral CNN: most of the remaining errors come from the differences between hospitals, and adding parameters does not fix them. This is in line with the frugal approach of our micro hybrid.
+\paragraph{Interpretation.} In our setting, adding capacity does not remove the main source of error, which appears to be the shift between recording sites rather than model size. This observation is consistent with the frugal approach of our micro hybrid.
 
 
 % -----------------------------------------------------------------------------
@@ -69,10 +69,25 @@ Team Track 1: ResCNN2D (5-fold ensemble)         & 2026 & 1,596,825 & 87.00 & 91
 
 
 % -----------------------------------------------------------------------------
-% (5) Bibliography: the two entries go just after \bibitem{rubin2017}.
+% (5) Bibliography: the seven entries go just after \bibitem{rubin2017}.
 % -----------------------------------------------------------------------------
 \bibitem{he2016resnet}
 K.~He, X.~Zhang, S.~Ren, and J.~Sun, ``Deep residual learning for image recognition,'' in \emph{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2016, pp. 770--778.
 
 \bibitem{hu2018senet}
 J.~Hu, L.~Shen, and G.~Sun, ``Squeeze-and-excitation networks,'' in \emph{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2018, pp. 7132--7141.
+
+\bibitem{loshchilov2019adamw}
+I.~Loshchilov and F.~Hutter, ``Decoupled weight decay regularization,'' in \emph{Proc. Int. Conf. Learning Representations (ICLR)}, 2019.
+
+\bibitem{smith2019superconvergence}
+L.~N. Smith and N.~Topin, ``Super-convergence: Very fast training of neural networks using large learning rates,'' in \emph{Proc. SPIE}, vol. 11006, 2019.
+
+\bibitem{park2019specaugment}
+D.~S. Park, W.~Chan, Y.~Zhang, C.-C. Chiu, B.~Zoph, E.~D. Cubuk, and Q.~V. Le, ``SpecAugment: A simple data augmentation method for automatic speech recognition,'' in \emph{Proc. Interspeech}, 2019, pp. 2613--2617.
+
+\bibitem{szegedy2016inception}
+C.~Szegedy, V.~Vanhoucke, S.~Ioffe, J.~Shlens, and Z.~Wojna, ``Rethinking the Inception architecture for computer vision,'' in \emph{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2016, pp. 2818--2826.
+
+\bibitem{polyak1992}
+B.~T. Polyak and A.~B. Juditsky, ``Acceleration of stochastic approximation by averaging,'' \emph{SIAM J. Control and Optimization}, vol. 30, no. 4, pp. 838--855, 1992.

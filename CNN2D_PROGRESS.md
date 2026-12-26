@@ -239,7 +239,7 @@ Diagnostic des étapes 1 et 2 : les probabilités dépendaient du dossier source
 | Réseau plus large (16 / 32 filtres) | 4 866 | 2 | 0,856 |
 | CNN à 3 blocs (40 époques, LR cosinus) | 23 650 | 4 | 0,873 |
 
-Conclusion de la V1 : agrandir le réseau seul n'apportait rien. La V2 montre que le gain vient de la **combinaison** : architecture résiduelle normalisée, entrée plus riche, recette d'entraînement moderne (OneCycle, EMA) et ensemble.
+Conclusion de la V1 : agrandir le réseau seul n'apportait rien. La V2 suggère que le gain vient plutôt de la **combinaison** : architecture résiduelle normalisée, entrée plus riche, recette d'entraînement moderne (OneCycle, EMA) et ensemble.
 
 ---
 

@@ -155,7 +155,7 @@ Se = \frac{TP}{TP + FN}, \quad Sp = \frac{TN}{TN + FP}, \quad \mathrm{MAcc} = \f
 Following best practices in modern acoustic machine learning \cite{audio_survey, mccarthy2025}, our team first benchmarked three distinct architectural families in parallel (Table~\ref{tab:three_branches}).
 
 \subsection{2D-CNN Spectral Baseline}
-Our first track established a compact 2D-CNN baseline (1,282 parameters, 2 convolutional blocks) on 25--400~Hz Log-Mel 5~s windows using class-weighted cross-entropy, echoing 2016 spectral CNN approaches \cite{potes2016, rubin2017} with modern training practices. It reached 87.3\% validation $\mathrm{MAcc}$ (86.8\% $\mathrm{Acc}$), but revealed strong cross-hospital sensitivity on \texttt{training-f} and diminishing returns when scaled $18\times$ to 23.6k parameters.
+Our first track built a compact 2D-CNN baseline (1,282 parameters, 2 convolutional blocks, 1.8 MMACs per 5~s window) on 25--400~Hz Log-Mel 5~s windows with class-weighted cross-entropy, in the spirit of the 2016 spectral CNNs \cite{potes2016, rubin2017}. It reached 87.3\% held-out test $\mathrm{MAcc}$ (86.8\% $\mathrm{Acc}$) but remained sensitive to the recording site, especially \texttt{training-f}. A 3-block variant $18\times$ larger (23.6k parameters) raised the mean test $\mathrm{MAcc}$ over several seeds by only 0.6~pp (86.7\% to 87.3\%). We then tested whether model size was the limit with a much larger residual network, ResCNN2D (Section~\ref{sec:cnn2d_scaling}).
 
 \subsection{Transformer and Linear-Complexity Transformer}
 Because attention networks lead numerous sequence tasks \cite{vaswani2017, zhao_transformer}, our second track evaluated a 2-layer Linformer \cite{wang2020linformer} as well as a generic 2-layer Transformer (5-fold stratified CV on 5~s 1~kHz windows with Youden validation thresholding, alongside a 4-block 1D-CNN baseline reaching 92.0\% test $\mathrm{MAcc}$ at 66,865 parameters).
@@ -196,6 +196,7 @@ Our third track explored diagonal State Space Models \cite{gu2022s4, gu2022s4d, 
 \textbf{Track / Model}$^{\uparrow}$ & \textbf{Input} & \textbf{Params} & \textbf{Se (\%)} & \textbf{Sp (\%)} & \textbf{MAcc (\%)} \\
 \midrule
 2D-CNN Light (T1)      & Log-Mel 5~s & \textbf{1,282} & 88.0 & 86.5 & 87.3 \\
+ResCNN2D ens. (T1)     & Log-Mel+$\Delta$ 5~s & 1,596,825 & 87.0 & 91.5 & 89.2 \\
 Transformer Full (T2)  & Raw 1~kHz   & 57,442 & \textbf{93.4} & 86.8 & \textbf{90.1} \\
 Linformer (T2)         & Raw 1~kHz   & 67,490 & 92.8 & 87.1 & 89.9 \\
 Initial Raw S4D (T3)   & Raw 2~kHz   & 16,482 & 66.4 & \textbf{96.4} & 81.4 \\
@@ -664,6 +665,37 @@ $n_{\text{tokens}} \times d_{\text{model}}$ parameters (7,536 at 5~s, about 1,50
 token in the window carries no diagnostic information, which makes learned absolute embeddings of little use. Second, the convolutional stem already encodes local temporal structure (and boundary effects from zero padding give weak absolute position cues). Third, the classification head pools over all tokens with learned attention weights, which does not depend on token order. Finally, models labelled ``no positional encoding'' are not strictly position-agnostic in the Linformer case: its projection matrices act on the sequence dimension and are therefore position-dependent. Our results do not exclude that positional information matters for other tasks, longer windows or longer-range rhythm cues (e.g.\ systole/diastole timing over several heart cycles).
 
 
+\subsection{Scaling the 2D-CNN: Capacity Versus Domain Shift}
+\label{sec:cnn2d_scaling}
+To check whether the size of the 2D-CNN was limiting it, we trained a much larger network on the same input. ResCNN2D has a $3\times3$ stem and four residual blocks (16, 32, 64 and 128 channels) with batch normalization and squeeze-and-excitation \cite{he2016resnet, hu2018senet}, followed by attention and max pooling over time. The input is a 32-band 25--400~Hz Log-Mel spectrogram with $\Delta$ and $\Delta^2$ channels. We subtract the mean of each band over time to reduce the influence of each stethoscope's frequency response, an effect we did not measure separately. Training uses AdamW \cite{loshchilov2019adamw}, a one-cycle learning-rate schedule \cite{smith2019superconvergence}, light SpecAugment \cite{park2019specaugment}, label smoothing \cite{szegedy2016inception} and an exponential moving average (EMA) of the weights, a variant of Polyak averaging \cite{polyak1992}; for each run, we keep the epoch with the best Dev $\mathrm{MAcc}$. The final model averages the probabilities of five models, one per fold of a 5-fold split of the 2,754 non-test recordings stratified by subset and class. It is tested with a fixed 0.5 threshold on the same 486 recordings as the 1,282-parameter baseline.
+
+\begin{table}[htbp]
+\caption{Scaling the 2D-CNN Track (Same 486-Recording Held-Out Test)}
+\label{tab:cnn2d_scaling}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Model}$^{\uparrow}$ & \textbf{Params} & \textbf{MMACs} & \textbf{Se (\%)} & \textbf{Sp (\%)} & \textbf{MAcc (\%)} & \textbf{Acc (\%)} \\
+\midrule
+Light 2D-CNN (V1)            & \textbf{1,282} & \textbf{1.8} & \textbf{88.0} & 86.5 & 87.3 & 86.8 \\
+ResCNN2D, single (5 folds)   & 319,365   & 78.4  & 86.0 & \textbf{91.6} & 88.8 $\pm$ 1.4 & 90.4 \\
+ResCNN2D, 5-fold ensemble    & 1,596,825 & 392.0 & 87.0 & 91.5 & \textbf{89.2} & \textbf{90.5} \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{2pt}
+\parbox{\columnwidth}{\scriptsize $^{\uparrow}$Sorted by ascending parameter count. Single: mean $\pm$ std of the five fold models. Ensemble: AUC 97.4\%; 5-fold out-of-fold $\mathrm{MAcc}$ 90.4\% on 2,754 recordings. MMACs per 5~s window (\texttt{torch.utils.flop\_counter}), Log-Mel extraction excluded.}
+\end{table}
+
+\paragraph{Gain from capacity.} Compared with the baseline, ResCNN2D has 249 times more parameters and needs 44 times more MACs per window. In return, test $\mathrm{MAcc}$ rises by only 1.5~pp for a single model and 1.9~pp for the ensemble, while accuracy goes above 90\% (Table~\ref{tab:cnn2d_scaling}). With only 100 abnormal test recordings, each test $\mathrm{MAcc}$ carries a 95\% confidence interval of about $\pm 3.6$~pp, so this difference should be read with caution. The EMA of the weights is the only component we ablated separately: for the same seed, it raised test $\mathrm{MAcc}$ from 88.2\% to 90.5\%.
+
+\paragraph{Per-subset results.} Out-of-fold predictions show where the remaining errors come from. Accuracy reaches 99.4\% on \texttt{training-e} but stays between 63\% and 75\% on \texttt{training-a}, \texttt{-b}, \texttt{-d} and \texttt{-f}; on \texttt{training-a}, where most recordings are abnormal, specificity falls to 0.35. The attention models of Track~2 show the same weakness, with an AUC of 63--70\% on \texttt{training-a} against about 96\% overall (Table~\ref{tab:pos}). Under its own split, ResCNN2D reaches an AUC of 83\% on the 51 test recordings of \texttt{training-a} (78\% out of fold): higher, but still far from its overall AUC.
+
+\paragraph{Interpretation.} In our setting, adding capacity does not remove the main source of error, which appears to be the shift between recording sites rather than model size. This observation is consistent with the frugal approach of our micro hybrid.
+
 \FloatBarrier
 \subsection{Comparison with Literature}
 \begin{table*}[!t]
@@ -691,6 +723,7 @@ Team Track 2: Transformer (Full, Learned)        & 2026 & 57,442    & 93.40 & 86
 Team Track 2: Linformer (NoPE)                   & 2026 & 59,954    & 94.60 & 85.80 & 90.20 / --    & 5-fold CV (AUC 95.9, Youden) \\
 Team Track 2: 1D-CNN Baseline                    & 2026 & 66,865    & 93.00 & 90.90 & 92.00 / 91.40 & Held-Out Test (70/15/15) \\
 Team Track 2: Linformer (Learned)                & 2026 & 67,490    & 92.80 & 87.10 & 89.90 / --    & 5-fold CV (AUC 95.6, Youden) \\
+Team Track 1: ResCNN2D (5-fold ensemble)         & 2026 & 1,596,825 & 87.00 & 91.45 & 89.23 / 90.53 & Held-Out Test (70/15/15, AUC 97.4) \\
 \midrule
 \textbf{Ours: \texttt{SSM} (SSM-only)}           & \textbf{2026} & \textbf{674}   & 83.00 & 84.65 & 83.83 / 84.31 & \textbf{5-seed Held-Out Test (75/10/15)} \\
 \textbf{Ours: \texttt{SSM\_MFCC} (SSM + 1 CNN)}  & \textbf{2026} & \textbf{1,960} & \textbf{89.20} & 87.34 & \textbf{88.27} / 87.72 & \textbf{5-seed Held-Out Test (best seed 88.98)} \\
@@ -789,6 +822,27 @@ C.~Potes, S.~Parvaneh, A.~Rahman, and B.~Conroy, ``Ensemble of feature-based and
 
 \bibitem{rubin2017}
 J.~Rubin, R.~Abreu, A.~Ganguli, S.~Nelaturi, I.~Matei, and K.~Sricharan, ``Recognizing abnormal heart sounds using deep learning,'' \emph{arXiv preprint arXiv:1707.04642}, 2017.
+
+\bibitem{he2016resnet}
+K.~He, X.~Zhang, S.~Ren, and J.~Sun, ``Deep residual learning for image recognition,'' in \emph{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2016, pp. 770--778.
+
+\bibitem{hu2018senet}
+J.~Hu, L.~Shen, and G.~Sun, ``Squeeze-and-excitation networks,'' in \emph{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2018, pp. 7132--7141.
+
+\bibitem{loshchilov2019adamw}
+I.~Loshchilov and F.~Hutter, ``Decoupled weight decay regularization,'' in \emph{Proc. Int. Conf. Learning Representations (ICLR)}, 2019.
+
+\bibitem{smith2019superconvergence}
+L.~N. Smith and N.~Topin, ``Super-convergence: Very fast training of neural networks using large learning rates,'' in \emph{Proc. SPIE}, vol. 11006, 2019.
+
+\bibitem{park2019specaugment}
+D.~S. Park, W.~Chan, Y.~Zhang, C.-C. Chiu, B.~Zoph, E.~D. Cubuk, and Q.~V. Le, ``SpecAugment: A simple data augmentation method for automatic speech recognition,'' in \emph{Proc. Interspeech}, 2019, pp. 2613--2617.
+
+\bibitem{szegedy2016inception}
+C.~Szegedy, V.~Vanhoucke, S.~Ioffe, J.~Shlens, and Z.~Wojna, ``Rethinking the Inception architecture for computer vision,'' in \emph{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2016, pp. 2818--2826.
+
+\bibitem{polyak1992}
+B.~T. Polyak and A.~B. Juditsky, ``Acceleration of stochastic approximation by averaging,'' \emph{SIAM J. Control and Optimization}, vol. 30, no. 4, pp. 838--855, 1992.
 
 \bibitem{deperlioglu2020}
 O.~Deperlioglu, U.~Kose, D.~Gupta, A.~Khanna, and A.~K. Sangaiah, ``Diagnosis of heart diseases by a secure Internet of Health Things system based on autoencoder deep neural network,'' \emph{Computer Communications}, vol. 162, pp. 31--50, 2020.
